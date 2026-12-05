@@ -160,7 +160,7 @@ h2 { font-size: 12px; font-weight: 500; }
 .room-panel { padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
 .room-panel label, .room-panel p, .room-notice { font-size: 13px; color: var(--muted); }
 .room-notice { margin-bottom: 10px; }
-.room-panel input {
+.room-panel input:not([type="checkbox"]) {
   min-width: 0;
   width: 100%;
   min-block-size: 44px;

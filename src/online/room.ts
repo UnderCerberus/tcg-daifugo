@@ -1,5 +1,6 @@
 import Peer, { type DataConnection } from 'peerjs'
 import { chooseCpuMove, nextRound, startMatch, takeTurn, type Match, type Move } from '../game/match'
+import { DEFAULT_RULES, isRuleKey, type RuleKey, type RuleSettings } from '../game/ruleSettings'
 import {
   applyGuestMove, battleView, parseGuestMessage, peerId, ROOM_SIZE, type HostMessage, type RoomView, type Seat,
 } from './protocol'
@@ -14,6 +15,7 @@ export type Room = {
   close: () => void
   start?: () => void
   next?: () => void
+  setRule?: (key: RuleKey, enabled: boolean) => void
 }
 
 const timeout = 20_000
@@ -27,6 +29,7 @@ export function createRoom(code: string, name: string, events: RoomEvents): Room
   const seats: Seat[] = Array.from({ length: ROOM_SIZE }, (_, i) => i === 0 ? { name, cpu: false } : cpuSeat(i))
   const connections = new Map<DataConnection, { seat: number; timer: ReturnType<typeof setTimeout> }>()
   let match: Match | null = null
+  let rules: RuleSettings = DEFAULT_RULES
   let revision = 0
   let notice = ''
   let closed = false
@@ -35,7 +38,7 @@ export function createRoom(code: string, name: string, events: RoomEvents): Room
 
   function view(you: number): RoomView {
     const players = [...seats]
-    return match ? { kind: 'battle', battle: battleView(match, you, players) } : { kind: 'lobby', you, seats: players }
+    return match ? { kind: 'battle', battle: battleView(match, you, players) } : { kind: 'lobby', you, seats: players, rules }
   }
 
   function sendState(conn: DataConnection, seat: number, message = notice): void {
@@ -134,9 +137,14 @@ export function createRoom(code: string, name: string, events: RoomEvents): Room
 
   return {
     close,
+    setRule: (key, enabled) => {
+      if (closed || match || !peer.open || !isRuleKey(key) || typeof enabled !== 'boolean' || rules[key] === enabled) return
+      rules = Object.freeze({ ...rules, [key]: enabled })
+      publish()
+    },
     start: () => {
       if (closed || match || !peer.open) return
-      match = startMatch()
+      match = startMatch(Math.random, rules)
       publish()
     },
     next: () => {

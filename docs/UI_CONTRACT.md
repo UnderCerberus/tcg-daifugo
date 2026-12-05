@@ -79,6 +79,29 @@ CPU対戦・オンライン対戦ともに、`BattleView.pendingChoice` は `nul
 
 参照：[日本大富豪連盟](https://daifugojapan.com/rules)・[Trumpedia](https://trumpedia.net/articles/daifugo-local-rules/)。
 
+## ルール設定
+
+`RuleSettings`（`src/game/ruleSettings.ts`）は次のキーを持つ読み取り専用の真偽値オブジェクトです。`true` が有効、`false` が無効です。
+
+| キー | ルール | 初期値 |
+| --- | --- | --- |
+| `shibari` | しばり | `true` |
+| `eightCut` | 8切り | `true` |
+| `revolution` | 同じランク4枚の革命 | `true` |
+| `sequenceRevolution` | 階段革命（通常の革命とは独立） | `true` |
+| `elevenBack` | 11バック | `true` |
+| `spade3Return` | スペ3返し | `true` |
+| `queenBomber` | クイーンボンバー | `true` |
+| `tenDiscard` | 10捨て | `true` |
+| `miyakoOchi` | 都落ち | `true` |
+| `foulFinish` | 禁止上がり（反則上がり） | `false` |
+| `cardExchange` | カード交換 | `true` |
+
+- タイトル画面の `#cpu-rules` でCPU対戦の設定を編集します。端末の `localStorage`（`tcg-daifugo:cpu-rules`）に保存され、対戦開始時に適用されます。
+- オンラインでは新規の部屋ごとに初期値から開始します。`RoomView` のロビー（`kind: 'lobby'`）は全員に `rules` を配信します。`#room-rules` はホスト（`you === 0`）のみ編集でき、ゲストには同じ内容を読み取り専用で表示します。ホストの `Room.setRule(key, enabled)` が変更を検証して配信します。ゲストの通信プロトコルには設定変更操作がありません。
+- 両モードとも対戦開始後は `BattleView.rules` で確認できます。対戦中・次ラウンドへの移行時は変更できません。無効なルールによる効果・ペナルティは発生せず、基本の出札・パス・順位決定はそのままです。カード交換を無効にしても、次のラウンドの先手は前回の大貧民です。
+- 両欄の各チェックボックスは `input[data-rule-key="<キー>"]` です。オンラインのホストとゲストは同じ版を使用してください。
+
 ## カード絵
 
 カードIDは `S-3`〜`C-2` と `JOKER-1` / `JOKER-2`。スートは `S`（♠）・`H`（♥）・`D`（♦）・`C`（♣）、ジョーカーのデータ上のスートは `null`、DOMの `data-suit` は `joker` です。ランクは `3`–`10`、`J`、`Q`、`K`、`A`、`2`、`JOKER`。

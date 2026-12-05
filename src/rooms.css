@@ -43,7 +43,7 @@
 #room-form { gap: 0; margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--line); }
 #room-form h2 { margin-bottom: 20px; font-family: var(--serif); font-size: 21px; font-weight: 400; }
 #room-form label, #invite-controls label { margin-bottom: 8px; font-size: 12px; }
-#title input, #lobby input {
+#title input:not([type="checkbox"]), #lobby input:not([type="checkbox"]) {
   min-block-size: 50px;
   padding: 12px;
   border-color: #ffffff42;

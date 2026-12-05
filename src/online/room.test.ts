@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { DECK } from '../game/cards'
 import * as game from '../game/match'
+import { DEFAULT_RULES, type RuleKey } from '../game/ruleSettings'
 import { createRoom, joinRoom } from './room'
 
 const { peers, Connection, Peer: MockPeer } = vi.hoisted(() => {
@@ -30,6 +31,34 @@ const { peers, Connection, Peer: MockPeer } = vi.hoisted(() => {
 vi.mock('peerjs', () => ({ default: MockPeer }))
 
 describe('online room lifecycle', () => {
+  it('broadcasts only valid host edits in the lobby and locks those rules at the start', () => {
+    const update = vi.fn()
+    const room = createRoom('123456789abc', 'Host', { update, closed: vi.fn() })
+    try {
+      const host = peers.at(-1)!
+      host.emit('open')
+      const guest = new Connection()
+      host.emit('connection', guest)
+      guest.emit('data', { type: 'join', name: 'Guest' })
+      expect(guest.send.mock.lastCall?.[0].view).toMatchObject({ kind: 'lobby', rules: DEFAULT_RULES })
+      room.setRule!('unknown' as RuleKey, true)
+      room.setRule!('eightCut', 'false' as unknown as boolean)
+      guest.emit('data', { type: 'setRule', key: 'eightCut', enabled: false })
+      expect(update.mock.lastCall?.[0].rules).toEqual(DEFAULT_RULES)
+      const messages = guest.send.mock.calls.length
+      room.setRule!('eightCut', false)
+      const rules = { ...DEFAULT_RULES, eightCut: false }
+      expect(guest.send.mock.calls).toHaveLength(messages + 1)
+      expect(guest.send.mock.lastCall?.[0].view).toMatchObject({ kind: 'lobby', you: 1, rules })
+      room.start!()
+      room.setRule!('eightCut', true)
+      expect(update.mock.lastCall?.[0]).toMatchObject({ kind: 'battle', battle: { rules } })
+      expect(guest.send.mock.lastCall?.[0].view).toMatchObject({ kind: 'battle', battle: { rules } })
+    } finally {
+      room.close()
+    }
+  })
+
   it('lets the replacement CPU resolve a disconnected guest’s pending choice', () => {
     vi.useFakeTimers()
     const initial = {
