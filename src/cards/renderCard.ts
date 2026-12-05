@@ -34,11 +34,14 @@ export function renderCard(card: Card, options?: { selected: boolean; onSelect: 
   if (character.artUrl) {
     const img = document.createElement('img')
     img.alt = ''
+    img.decoding = 'async'
     img.src = new URL(character.artUrl, new URL(import.meta.env.BASE_URL, location.origin)).href
     img.addEventListener('error', () => img.remove(), { once: true })
     art.append(img)
   }
-  element.append(part('card-corner', `${rank} ${symbol}`), part('card-rarity', character.rarity), art,
+  const corner = part('card-corner')
+  corner.append(part('card-rank', rank), part('card-suit', symbol))
+  element.append(corner, part('card-rarity', character.rarity), art,
     part('card-name', character.name), part('card-title', character.title))
   return element
 }
