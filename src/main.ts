@@ -45,6 +45,13 @@ app.innerHTML = `
   </section>
   <div id="table" class="table" hidden>
     <section class="opponents" aria-label="対戦相手"></section>
+    <details id="exchange" class="exchange" hidden>
+      <summary id="exchange-summary"></summary>
+      <div class="exchange-body" role="status" aria-live="polite" aria-atomic="true">
+        <p class="exchange-line"><span>渡した札</span><span id="exchange-given" class="exchanged-cards"></span></p>
+        <p class="exchange-line"><span>受け取った札</span><span id="exchange-received" class="exchanged-cards"></span></p>
+      </div>
+    </details>
     <section class="field" aria-labelledby="field-title">
       <header class="section-header">
         <h2 id="field-title">場</h2>
@@ -80,7 +87,8 @@ app.innerHTML = `
     <summary>遊び方</summary>
     <p>同じ数字の組（1〜4枚）か、同じマークで3枚以上続く階段を出せます。場にカードがあるときは、同じ種類・枚数で、より強い組を出します。</p>
     <p>全員がパスすると場が流れます。8を含む組や階段は「8切り」。同じ数字4枚で「革命」が起き、強さが逆転します。ジョーカーは最強のカードで、組や階段の代わりにもなります。</p>
-    <p>手札がなくなった順に順位が決まります。次のラウンドでは、前回の上位と下位がカードを交換します。</p>
+    <p>手札がなくなった順に、大富豪・富豪・貧民・大貧民が決まります。</p>
+    <p>次のラウンドの交換は自動です。大富豪と大貧民は2枚、富豪と貧民は1枚ずつ。下位が強い順、上位が弱い順に札を渡します。先手は前回の大貧民です。</p>
   </details>
 `
 
@@ -130,6 +138,33 @@ function playerTitle(player: number, order: readonly number[]): string {
   return FOUR_PLAYER_TITLES[order.indexOf(player)] ?? ''
 }
 
+function renderExchange(): void {
+  const details = get<HTMLDetailsElement>('#exchange')
+  const exchange = match.exchange
+  details.hidden = !exchange
+  if (!exchange) {
+    delete details.dataset.exchange
+    return
+  }
+  const key = JSON.stringify([match.round, match.you, exchange])
+  if (details.dataset.exchange === key) return
+  details.dataset.exchange = key
+  get('#exchange-summary').textContent = `${playerName(exchange.partner)}と${exchange.given.length}枚交換`
+  const symbols = { S: '♠', H: '♥', D: '♦', C: '♣' }
+  for (const [selector, cards] of [
+    ['#exchange-given', exchange.given], ['#exchange-received', exchange.received],
+  ] as const) {
+    get(selector).replaceChildren(...cards.map(card => {
+      const label = document.createElement('span')
+      label.className = 'exchange-card'
+      label.dataset.suit = card.suit ?? 'joker'
+      label.textContent = card.rank === 'JOKER' ? 'ジョーカー' : `${symbols[card.suit]}${card.rank}`
+      return label
+    }))
+  }
+  details.open = true
+}
+
 function turnEvent(): string {
   if (!match.last) return match.round > 1 ? '前回の順位に応じてカードを交換しました。' : 'カードを配りました。'
   const { player, kind, play, cleared } = match.last
@@ -155,6 +190,7 @@ function render(): void {
   const finished = match.turn === -1
   const changed = show(finished ? 'results' : 'battle')
   get('#round-label').textContent = `第 ${match.round} ラウンド`
+  renderExchange()
   if (finished) {
     get('.standings').replaceChildren(...match.finish.map(player => {
       const item = document.createElement('li')
