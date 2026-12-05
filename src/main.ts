@@ -9,7 +9,7 @@ import './theme.css'
 const app = document.querySelector<HTMLElement>('#app')!
 app.innerHTML = `
   <header class="game-header">
-    <h1>大富豪カードバトル</h1>
+    <h1>大富豪<span class="brand-mark" aria-hidden="true">♠</span></h1>
     <span id="round-label" class="round-label" hidden></span>
   </header>
   <p id="room-notice" class="room-notice" role="status" hidden></p>
@@ -43,7 +43,7 @@ app.innerHTML = `
     <section class="opponents" aria-label="対戦相手"></section>
     <section class="field" aria-labelledby="field-title">
       <header class="section-header">
-        <h2 id="field-title">場のカード</h2>
+        <h2 id="field-title">場</h2>
         <span id="mode" class="mode"></span>
       </header>
       <div class="field-cards"></div>
@@ -54,7 +54,7 @@ app.innerHTML = `
     </div>
     <section class="player" aria-labelledby="player-title">
       <header class="section-header">
-        <h2 id="player-title">あなたの手札</h2>
+        <h2 id="player-title">手札</h2>
         <span id="hand-count"></span>
       </header>
       <div class="hand" aria-label="手札"></div>
@@ -73,7 +73,7 @@ app.innerHTML = `
   </section>
   <button type="button" id="leave-match" hidden>タイトルへ戻る</button>
   <details class="rules">
-    <summary>ルール</summary>
+    <summary>遊び方</summary>
     <p>同じ数字の組（1〜4枚）か、同じマークで3枚以上続く階段を出せます。場にカードがあるときは、同じ種類・枚数で、より強い組を出します。</p>
     <p>全員がパスすると場が流れます。8を含む組や階段は「8切り」。同じ数字4枚で「革命」が起き、強さが逆転します。ジョーカーは最強のカードで、組や階段の代わりにもなります。</p>
     <p>手札がなくなった順に順位が決まります。次のラウンドでは、前回の上位と下位がカードを交換します。</p>
@@ -171,7 +171,7 @@ function render(): void {
     const status = document.createElement('span')
     status.className = 'opponent-status'
     status.textContent = playerTitle(player, match.finish) ||
-      (match.passed.includes(player) ? 'パス' : playerTitle(player, match.previousFinish)) || '対戦相手'
+      (match.passed.includes(player) ? 'パス' : playerTitle(player, match.previousFinish)) || ''
     const count = document.createElement('span')
     count.className = 'opponent-count'
     count.textContent = `残り ${match.counts[player]} 枚`

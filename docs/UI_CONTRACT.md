@@ -32,7 +32,9 @@ Vite + TypeScript + DOM API。React等のUIフレームワーク・専用バッ�
 2. `src/cards/cardArt.ts` の `cardArt` に、ID別の `{ name, title, rarity, artUrl? }` を設定します。名前・肩書きは日本語の表示文字列、レア度は `N | R | SR | SSR | UR`。標準カードではランクごとの初期キャラクターを共有し、各IDに個別の絵や名前を割り当てられます。たとえば `cardArt['S-3'].artUrl = 'cards/S-3.webp'` をマップの定義後に追加します。
 3. `artUrl` は先頭にスラッシュを付けず、公開ベースからの相対パスにします。`public/` は含みません。未設定または読み込み失敗の場合は、スートの紋章とグラデーションを表示します。
 
-カードは `.card[data-card-id][data-suit][data-rank][data-rarity]`。直下に `.card-corner`、`.card-rarity`、`.card-art`（`.card-emblem` と任意の `img`）、`.card-name`、`.card-title` があります。手札は `button`、場は `div`。絵は `object-fit: cover` なので端が切れる場合があります。
+現在は `public/cards/rank-<ランク>.webp` の13種を同ランクの4スートで共有し、`JOKER-1.webp` / `JOKER-2.webp` は個別の絵を使います（計15種）。同じ絵の再ダウンロードを避けるため、IDごとの画像複製はしません。
+
+カードは `.card[data-card-id][data-suit][data-rank][data-rarity]`。直下に `.card-corner`（`.card-rank` と `.card-suit`）、`.card-rarity`、`.card-art`（`.card-emblem` と任意の `img`）、`.card-name`、`.card-title` があります。手札は `button`、場は `div`。絵は `object-fit: cover` なので端が切れる場合があります。
 
 ## テーマ変数
 
@@ -43,4 +45,4 @@ Vite + TypeScript + DOM API。React等のUIフレームワーク・専用バッ�
 - カード: `--card-surface`、`--card-border`、`--card-width`、`--card-height`。
 - スート別: `--suit-spades`、`--suit-hearts`、`--suit-diamonds`、`--suit-clubs`、`--suit-joker`。カード内では `--suit-color` に割り当てます。
 
-小さな画面では手札と場のカードを横スクロールにします。変更時は選択状態、操作不可状態、画面端のセーフエリアが見えることをiPhone向けの幅で確認してください。
+手札は7列（幅360px以下は6列）の折り返しグリッドで、重ねずに全体を表示します。場に多数のカードが並ぶ場合は横スクロールです。変更時は選択状態、操作不可状態、画面端のセーフエリアが見えることをiPhone向けの幅で確認してください。
