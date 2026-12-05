@@ -325,8 +325,8 @@ function connect(host: boolean): void {
   }
   const events = {
     update: updateRoom,
-    closed: (notice: string) => {
-      if (!host) {
+    closed: (notice: string, retryable = false) => {
+      if (!host && !retryable) {
         inviteCode = null
         const url = new URL(location.href)
         url.searchParams.delete('room')
