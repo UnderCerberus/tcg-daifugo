@@ -189,11 +189,11 @@ function updateActions(): void {
     playable ? `${selected.size}枚選択中` : 'この組み合わせは出せません'
 }
 
-function render(): void {
+function render(revealResults = false): void {
   const finished = match.turn === -1
   // Keep the final action visible before revealing the standings. The round
   // has already ended; no game or CPU timing is changed by this UI timer.
-  const results = finished && app.dataset.screen !== 'battle'
+  const results = finished && (revealResults || app.dataset.screen !== 'battle')
   const changed = show(results ? 'results' : 'battle')
   if (!finished) {
     clearTimeout(resultsTimer)
@@ -284,8 +284,7 @@ function render(): void {
   if (finished && !resultsTimer) {
     resultsTimer = setTimeout(() => {
       resultsTimer = undefined
-      show('results')
-      render()
+      render(true)
     }, 1000)
   }
 }
