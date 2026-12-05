@@ -1,4 +1,4 @@
-import { RANKS, deal, exchange, type Card, type CardExchange, type Rank, type Suit } from './cards'
+import { BOMBER_RANKS, deal, exchange, type BomberRank, type Card, type CardExchange, type Suit } from './cards'
 import { DEFAULT_RULES, readRuleSettings, type RuleSettings } from './ruleSettings'
 import { isFoulFinish, isSpade3Return, resolvePlay, suitLockAfter, type Play } from './rules'
 
@@ -12,7 +12,7 @@ export type PendingChoice =
   | { kind: 'queenBomber'; player: number; count: number }
   | { kind: 'tenDiscard'; player: number; max: number }
 export type ResolvedEffect =
-  | { kind: 'queenBomber'; player: number; ranks: readonly Rank[]; discardedCounts: readonly number[] }
+  | { kind: 'queenBomber'; player: number; ranks: readonly BomberRank[]; discardedCounts: readonly number[] }
   | { kind: 'tenDiscard'; player: number; discardedCounts: readonly number[] }
   | { kind: 'spade3Return'; player: number }
 export type RankPenalty = { kind: 'foulFinish' | 'miyakoOchi'; player: number }
@@ -22,7 +22,7 @@ export type Match = {
   round: number
   hands: readonly (readonly Card[])[]
   played: readonly Card[]
-  bombedRanks: readonly Rank[]
+  bombedRanks: readonly BomberRank[]
   exchanges: readonly (CardExchange | null)[]
   turn: number
   field: { player: number; play: Play } | null
@@ -41,7 +41,7 @@ export type Match = {
 export type Move =
   | { kind: 'play'; ids: readonly Card['id'][] }
   | { kind: 'pass' }
-  | { kind: 'queenBomber'; ranks: readonly Rank[] }
+  | { kind: 'queenBomber'; ranks: readonly BomberRank[] }
   | { kind: 'tenDiscard'; ids: readonly Card['id'][] }
 
 function newRound(rules: RuleSettings, hands: Card[][], round: number, turn: number, previousFinish: readonly number[],
@@ -126,9 +126,9 @@ function resolveChoice(match: Match, choice: PendingChoice, move: Move): Match {
   if (choice.kind === 'queenBomber' && move.kind === 'queenBomber') {
     const ranks = new Set(move.ranks)
     if (move.ranks.length !== choice.count || ranks.size !== choice.count ||
-        !move.ranks.every(rank => RANKS.includes(rank))) return match
+        !move.ranks.every(rank => BOMBER_RANKS.includes(rank))) return match
     hands = match.hands.map((hand, seat) => match.penalties.some(penalty => penalty.player === seat) ? hand :
-      hand.filter(card => card.rank === 'JOKER' || !ranks.has(card.rank)))
+      hand.filter(card => !ranks.has(card.rank)))
     bombedRanks = [...new Set([...bombedRanks, ...ranks])]
     nextChoice = tenChoice(match.last!.play!, player, match.rules)
     effect = { kind: 'queenBomber', player, ranks: [...move.ranks],

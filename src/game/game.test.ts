@@ -103,6 +103,15 @@ describe('Rule settings', () => {
 })
 
 describe('Daifugo rules', () => {
+  it('discards jokers from active seats but leaves penalized hands untouched', () => {
+    const initial = table(cards('S-Q', 'JOKER-1', 'S-5'), cards('JOKER-2'), cards('S-6', 'C-7'), cards('D-8'))
+    const pending = play({ ...initial, penalties: [{ kind: 'miyakoOchi', player: 1 }] }, 'S-Q')
+    const after = takeTurn(pending, 0, { kind: 'queenBomber', ranks: ['JOKER'] })
+    expect(after.bombedRanks).toEqual(['JOKER'])
+    expect(after.hands).toEqual([cards('S-5'), cards('JOKER-2'), cards('S-6', 'C-7'), cards('D-8')])
+    expect(after.lastEffect).toEqual({ kind: 'queenBomber', player: 0, ranks: ['JOKER'], discardedCounts: [1, 0, 0, 0] })
+  })
+
   it('eliminates the former winner after the first legal finish and ranks fouls below miyako ochi', () => {
     const initial = table(cards('H-6', 'H-7'), cards('H-8'), cards('C-4'), cards('C-K', 'S-A'))
     const nextRound = { ...withFouls(initial), previousFinish: [0, 2, 1, 3] }

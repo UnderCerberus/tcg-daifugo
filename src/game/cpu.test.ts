@@ -56,26 +56,45 @@ describe('CPU strategy', () => {
   })
 
   it('prefers a live bomber target that cannot empty a short opposing hand by itself', () => {
-    const match = position(cards('S-Q', 'JOKER-1'), [], [2, 7, 7], cards('S-A', 'H-A', 'D-A'))
+    const match = position(cards('S-Q', 'JOKER-1', 'S-4'), [], [2, 7, 7], cards('S-A', 'H-A', 'D-A', 'JOKER-2'))
     const pending = takeTurn(match, 0, { kind: 'play', ids: ['S-Q'] })
     expect(chooseCpuMove(pending)).toEqual({ kind: 'queenBomber', ranks: ['A'] })
   })
 
   it('avoids a combination of bomber ranks that together could empty an opposing hand', () => {
-    const match = position(cards('S-Q', 'H-Q', 'JOKER-1'), [], [6, 7, 7], cards('S-K', 'H-K', 'D-K'))
+    const match = position(cards('S-Q', 'H-Q', 'JOKER-1', 'S-4', 'H-5'), [], [6, 7, 7],
+      cards('S-K', 'H-K', 'D-K', 'JOKER-2'))
     const pending = takeTurn(match, 0, { kind: 'play', ids: ['S-Q', 'H-Q'] })
     expect(chooseCpuMove(pending)).toEqual({ kind: 'queenBomber', ranks: ['K', '2'] })
   })
 
   it('skips ranks already bombed or fully played when resolving another bomber', () => {
     const hand = cards('S-Q', 'H-Q', 'C-6', 'JOKER-2')
-    let match = position(hand, [], [7, 7, 7], cards('S-A', 'H-A', 'D-A', 'C-A'))
+    let match = position(hand, [], [7, 7, 7], cards('S-A', 'H-A', 'D-A', 'C-A', 'JOKER-1'))
     match = takeTurn(match, 0, { kind: 'play', ids: ['S-Q'] })
     match = takeTurn(match, 0, { kind: 'queenBomber', ranks: ['2'] })
     expect(match.bombedRanks).toEqual(['2'])
     for (let i = 0; i < 3; i++) match = takeTurn(match, match.turn, { kind: 'pass' })
     match = takeTurn(match, 0, { kind: 'play', ids: ['H-Q'] })
     expect(chooseCpuMove(match)).toEqual({ kind: 'queenBomber', ranks: ['K'] })
+  })
+
+  it('targets unseen jokers but prefers other live targets when it holds a joker', () => {
+    const hand = cards('C-Q', 'C-6', 'C-7')
+    const played = DECK.filter(card => card.suit !== null && card.suit !== 'C')
+    const lead = (held: Card[]) => takeTurn(position(held, [], [4, 4, 4], played), 0,
+      { kind: 'play', ids: ['C-Q'] })
+    const pending = lead(hand)
+    expect(chooseCpuMove(pending)).toEqual({ kind: 'queenBomber', ranks: ['JOKER'] })
+    expect(chooseCpuMove(lead([...hand, ...cards('JOKER-1')]))).toEqual({ kind: 'queenBomber', ranks: ['2'] })
+    expect(chooseCpuMove({ ...pending, bombedRanks: ['JOKER'] })).toEqual({ kind: 'queenBomber', ranks: ['2'] })
+  })
+
+  it('names its own jokers when it can finish immediately', () => {
+    const pending = takeTurn(position(cards('S-Q', 'JOKER-1', 'JOKER-2')), 0, { kind: 'play', ids: ['S-Q'] })
+    const choice = chooseCpuMove(pending)
+    expect(choice).toEqual({ kind: 'queenBomber', ranks: ['JOKER'] })
+    expect(takeTurn(pending, 0, choice).finish).toEqual([0])
   })
 
   it('uses 10 discard to remove a weak isolated card instead of a combo or control card', () => {

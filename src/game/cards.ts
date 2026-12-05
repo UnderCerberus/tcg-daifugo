@@ -1,8 +1,10 @@
 export const SUITS = ['S', 'H', 'D', 'C'] as const
 export const RANKS = ['3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A', '2'] as const
+export const BOMBER_RANKS = [...RANKS, 'JOKER'] as const
 
 export type Suit = typeof SUITS[number]
 export type Rank = typeof RANKS[number]
+export type BomberRank = typeof BOMBER_RANKS[number]
 export type StandardCard = {
   id: `${Suit}-${Rank}`
   suit: Suit
