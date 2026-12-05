@@ -1,6 +1,6 @@
-import { DECK, RANKS, SUITS, strength, type Card } from './cards'
+import { DECK, RANKS, SUITS, strength, type Card, type Suit } from './cards'
 import type { Match, Move } from './match'
-import { legalPlays, type Play } from './rules'
+import { legalPlays, suitLockAfter, type Play } from './rules'
 
 const eight = RANKS.indexOf('8')
 const top = RANKS.length - 1
@@ -47,15 +47,19 @@ function possibleReplies(hand: readonly Card[], played: readonly Card[]) {
   }
 
   // Unseen cards are pooled across opponents, so this can only overestimate their replies.
-  return function canBeat(play: Play, reversed: boolean, maxSize: number): boolean {
+  return function canBeat(play: Play, reversed: boolean, maxSize: number, lockedSuits: readonly Suit[] | null = null): boolean {
     const size = play.cards.length
     if (size > maxSize) return false
     const stronger = (rank: number) => power(rank, reversed) > power(play.value, reversed)
     if (play.kind === 'group') {
       return (jokers >= size && stronger(RANKS.length)) ||
-        ranks.some((count, rank) => count > 0 && count + jokers >= size && stronger(rank))
+        ranks.some((total, rank) => {
+          if (!stronger(rank) || total + jokers < size) return false
+          const count = lockedSuits ? lockedSuits.filter(suit => rows[SUITS.indexOf(suit)][rank]).length : total
+          return count > 0 && count + jokers >= size
+        })
     }
-    return rows.some(row => row.some((_, rank) => {
+    return rows.some((row, i) => (!lockedSuits || lockedSuits.includes(SUITS[i])) && row.some((_, rank) => {
       if (rank + size > row.length || !stronger(rank)) return false
       let natural = 0
       for (let i = rank; i < rank + size; i++) natural += Number(row[i])
@@ -65,9 +69,9 @@ function possibleReplies(hand: readonly Card[], played: readonly Card[]) {
 }
 
 export function chooseCpuMove(match: Match): Move {
-  const { turn, reversed, field } = match
+  const { turn, reversed, field, lockedSuits } = match
   const hand = match.hands[turn] ?? []
-  const options = legalPlays(hand, field?.play ?? null, reversed)
+  const options = legalPlays(hand, field?.play ?? null, reversed, lockedSuits)
   const move = (play: Play): Move => ({ kind: 'play', ids: play.cards.map(card => card.id) })
   const finish = options.find(play => play.cards.length === hand.length)
   if (finish) return move(finish)
@@ -103,7 +107,8 @@ export function chooseCpuMove(match: Match): Move {
     const size = play.cards.length
     const rest = plan.full ^ plan.maskOf(play.cards)
     const nextOrder = reversed !== play.revolution
-    const control = play.cuts || !canBeat(play, nextOrder, eligibleSize)
+    const nextLock = suitLockAfter(field?.play ?? null, play, lockedSuits)
+    const control = play.cuts || !canBeat(play, nextOrder, eligibleSize, nextLock)
     if (control && hand.length - size <= 7 && canFinishFromLead(rest, nextOrder)) return move(play)
 
     const jokers = play.cards.filter(card => card.suit === null).length
