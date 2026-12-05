@@ -6,6 +6,7 @@
   pointer-events: none;
   transform: translate(-50%, -50%) scale(var(--echo-scale, 1));
 }
+.field:has(.battle-play-echo) > .field-cards:not(.battle-play-echo) .field-empty { visibility: hidden; }
 .battle-effect {
   position: absolute;
   z-index: 5;
