@@ -1,7 +1,8 @@
 import { renderCard } from './cards/renderCard'
 import type { Card } from './game/cards'
 import { chooseCpuMove, FOUR_PLAYER_TITLES, nextRound, PLAYER_NAMES, startMatch, takeTurn, type Match, type Move } from './game/match'
-import { resolvePlay } from './game/rules'
+import { legalPlays, type Play } from './game/rules'
+import { handSelection } from './handSelection'
 import { battleView, nickname, NICKNAME_LIMIT, ROOM_CODE, type BattleView, type RoomView } from './online/protocol'
 import { createRoom, joinRoom, type Room } from './online/room'
 import { createBattleMotion } from './battleMotion'
@@ -106,6 +107,7 @@ const battleMotion = createBattleMotion(app)
 const playButton = get<HTMLButtonElement>('#play')
 const passButton = get<HTMLButtonElement>('#pass')
 const selected = new Set<Card['id']>()
+let choices: readonly Play[] = []
 const localSeats = PLAYER_NAMES.map((name, i) => ({ name, cpu: i !== 0 }))
 const incoming = new URLSearchParams(location.search).get('room')
 let inviteCode = incoming && ROOM_CODE.test(incoming) ? incoming : null
@@ -181,14 +183,27 @@ function turnEvent(): string {
 }
 
 function updateActions(): void {
+  const previouslyActionable = hand.dataset.actionable === 'true'
+  const previouslyPlayable = !playButton.disabled
+  const focused = document.activeElement
   const canAct = match.turn === match.you && !pending
-  const playable = canAct && selected.size > 0 && resolvePlay(
-    match.hand.filter(card => selected.has(card.id)), match.field?.play ?? null, match.reversed, match.lockedSuits,
-  )
+  const selection = handSelection(choices, selected)
+  const playable = canAct && selection.playable
+  hand.dataset.actionable = String(canAct)
+  hand.querySelectorAll<HTMLButtonElement>('.card').forEach(button => {
+    button.disabled = !canAct || !selection.enabled.has(button.dataset.cardId as Card['id'])
+  })
   playButton.disabled = !playable
   passButton.disabled = !canAct || !match.field
-  get('#action-hint').textContent = match.turn === -1 ? 'ラウンド終了' : pending ? '送信中…' : !canAct ? '相手の番です' : !selected.size ? 'カードをタップして選択' :
-    playable ? `${selected.size}枚選択中` : 'この組み合わせは出せません'
+  get('#action-hint').textContent = match.turn === -1 ? 'ラウンド終了' : pending ? '送信中…' : !canAct ? '相手の番です' :
+    !choices.length ? '出せる札がありません' : !selected.size ? '出せる札を選択' : playable ? `${selected.size}枚選択中` :
+      selection.remaining !== null ? `あと${selection.remaining}枚選択` : '選択した札を戻してください'
+
+  const focusChoice = () => (hand.querySelector<HTMLButtonElement>('.card:not(:disabled)') ?? passButton).focus({ preventScroll: true })
+  if (playable && !previouslyPlayable) playButton.focus({ preventScroll: true })
+  else if (canAct && ((!previouslyActionable && (focused === document.body || get('#table').contains(focused) ||
+      (focused instanceof HTMLElement && focused.closest('[hidden]')))) ||
+      (focused === playButton && !playable))) focusChoice()
 }
 
 function render(revealResults = false): void {
@@ -282,7 +297,7 @@ function render(revealResults = false): void {
       card.setAttribute('aria-pressed', String(selected.has(card.dataset.cardId as Card['id'])))
     })
   }
-  hand.querySelectorAll<HTMLButtonElement>('.card').forEach(button => { button.disabled = match.turn !== match.you || pending })
+  choices = match.turn === match.you && !pending ? legalPlays(match.hand, match.field?.play ?? null, match.reversed, match.lockedSuits) : []
   updateActions()
   battleMotion.present(match)
   if (finished && !resultsTimer) {
@@ -356,6 +371,8 @@ function updateRoom(view: RoomView, notice: string): void {
 }
 
 function returnToTitle(notice = ''): void {
+  hand.dataset.actionable = 'false'
+  choices = []
   clearTimeout(resultsTimer)
   resultsTimer = undefined
   battleMotion.reset()

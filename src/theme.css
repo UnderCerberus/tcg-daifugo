@@ -123,6 +123,9 @@ h2 { font-size: 12px; font-weight: 500; }
 .hand .card-corner { min-inline-size: 21px; padding: 3px 3px 5px; font-size: clamp(17px, 4.5vw, 23px); border-bottom-right-radius: 6px; }
 .hand .card-suit { font-size: 11px; }
 .hand .card-title, .hand .card-rarity { display: none; }
+.hand[data-actionable="true"] .card:disabled { opacity: .3; filter: grayscale(.7); }
+.hand[data-actionable="true"] .card:enabled:not([aria-pressed="true"]) { border-color: var(--text); box-shadow: 0 0 0 1px #f3f0e930; }
+#play:enabled { outline: 2px solid var(--accent); outline-offset: 2px; }
 .action-hint { min-block-size: 30px; padding-top: 8px; color: var(--muted); font-size: 11px; line-height: 1.4; }
 .actions { display: grid; grid-template-columns: 1fr 2.2fr; gap: 12px; }
 .actions button, #next-round, .room-panel button, #leave-match { min-block-size: 52px; border: 1px solid #ffffff36; border-radius: var(--radius); color: var(--text); background: transparent; font-size: 15px; }
