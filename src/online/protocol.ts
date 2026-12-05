@@ -1,11 +1,11 @@
-import { DECK, RANKS, type Card, type CardExchange, type Rank } from '../game/cards'
+import { BOMBER_RANKS, DECK, type BomberRank, type Card, type CardExchange } from '../game/cards'
 import { takeTurn, type Match, type Move } from '../game/match'
 import type { RuleSettings } from '../game/ruleSettings'
 
 export const ROOM_CODE = /^[0-9a-f]{12}$/
 export const ROOM_SIZE = 4
 export const NICKNAME_LIMIT = 20
-export const peerId = (code: string): string => `tcg-daifugo-v3-${code}`
+export const peerId = (code: string): string => `tcg-daifugo-v4-${code}`
 
 export type Seat = { name: string; cpu: boolean }
 
@@ -30,7 +30,7 @@ export type HostMessage =
 const ids = new Set<string>(DECK.map(card => card.id))
 const record = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 const validId = (value: unknown): value is Card['id'] => typeof value === 'string' && ids.has(value)
-const validRank = (value: unknown): value is Rank => RANKS.some(rank => rank === value)
+const validRank = (value: unknown): value is BomberRank => BOMBER_RANKS.some(rank => rank === value)
 
 export const nickname = (value: string): string => value.trim().slice(0, NICKNAME_LIMIT)
 

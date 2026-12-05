@@ -34,9 +34,28 @@ describe('online battle protocol', () => {
     expect(parseGuestMessage({ type: 'move', revision: 2, move: { kind: 'tenDiscard', ids: [] } }))
       .toEqual({ type: 'move', revision: 2, move: { kind: 'tenDiscard', ids: [] } })
     expect(parseGuestMessage({ type: 'move', revision: 2, move: { kind: 'queenBomber', ranks: ['A', 'A'] } })).toBeNull()
-    expect(parseGuestMessage({ type: 'move', revision: 2, move: { kind: 'queenBomber', ranks: ['JOKER'] } })).toBeNull()
+    expect(parseGuestMessage({ type: 'move', revision: 2, move: { kind: 'queenBomber', ranks: ['JOKER-1'] } })).toBeNull()
     expect(parseGuestMessage({ type: 'move', revision: 2, move: { kind: 'queenBomber', ranks: ['A', '2'] } }))
       .toEqual({ type: 'move', revision: 2, move: { kind: 'queenBomber', ranks: ['A', '2'] } })
+  })
+
+  it('accepts a guest naming Joker once, discards both jokers, and does not publish their IDs', () => {
+    const seats = ['Host', 'Guest', 'CPU 2', 'CPU 3'].map((name, i) => ({ name, cpu: i > 1 }))
+    const initial = {
+      ...startMatch(() => 0.5), turn: 1,
+      hands: [['JOKER-1', 'S-3'], ['S-Q', 'H-Q', 'D-6'], ['JOKER-2', 'D-A'], ['S-6', 'C-4']]
+        .map(ids => DECK.filter(card => ids.includes(card.id))),
+    }
+    const pending = takeTurn(initial, 1, { kind: 'play', ids: ['S-Q', 'H-Q'] })
+    const choice = (ranks: string[]) => parseGuestMessage({ type: 'move', revision: 2, move: { kind: 'queenBomber', ranks } })
+    expect(choice(['JOKER', 'JOKER'])).toBeNull()
+    expect(applyGuestMove(pending, 1, 2, choice(['JOKER'])!)).toBe(pending)
+    const after = applyGuestMove(pending, 1, 2, choice(['JOKER', '6'])!)
+    const view = battleView(after, 3, seats)
+    expect(view.lastEffect).toEqual({ kind: 'queenBomber', player: 1, ranks: ['JOKER', '6'], discardedCounts: [1, 1, 1, 1] })
+    expect(after.bombedRanks).toEqual(['JOKER', '6'])
+    expect(after.finish).toEqual([1])
+    expect(JSON.stringify(view)).not.toMatch(/JOKER-[12]/)
   })
 
   it('publishes the same suit lock to every viewer and rejects off-suit guest plays', () => {

@@ -1,3 +1,4 @@
+import type { BomberRank } from './game/cards'
 import { FOUR_PLAYER_TITLES } from './game/match'
 import type { BattleView } from './online/protocol'
 
@@ -8,6 +9,8 @@ export type BattleCue = {
   mark: string
   detail?: string
 }
+
+export const bomberRankLabel = (rank: BomberRank): string => rank === 'JOKER' ? 'ジョーカー' : rank
 
 /** Resolving Q/10 may update `cleared` without playing the same cards again. */
 export function battleActionChanged(before: BattleView, view: BattleView): boolean {
@@ -23,7 +26,7 @@ export function battleCues(before: BattleView, view: BattleView): BattleCue[] {
   const name = (player: number) => player === view.you ? 'あなた' : view.seats[player].name
   const resolved = JSON.stringify(before.lastEffect) !== JSON.stringify(view.lastEffect) ? view.lastEffect : null
   if (resolved?.kind === 'queenBomber') cues.push({ kind: 'bomber', title: 'クイーンボンバー', mark: 'Q',
-    detail: `${resolved.ranks.join('・')}指定 · 合計${resolved.discardedCounts.reduce((sum, count) => sum + count, 0)}枚` })
+    detail: `${resolved.ranks.map(bomberRankLabel).join('・')}指定 · 合計${resolved.discardedCounts.reduce((sum, count) => sum + count, 0)}枚` })
   if (resolved?.kind === 'tenDiscard') cues.push({ kind: 'discard', title: '10捨て', mark: '10',
     detail: `${name(resolved.player)} · ${resolved.discardedCounts[resolved.player]}枚` })
   if (resolved?.kind === 'spade3Return') cues.push({ kind: 'counter', title: 'スペ3返し', mark: '♠3' })

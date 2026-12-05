@@ -1,5 +1,5 @@
 import { renderCard } from './cards/renderCard'
-import { RANKS, type Card } from './game/cards'
+import { BOMBER_RANKS, type Card } from './game/cards'
 import { chooseCpuMove, FOUR_PLAYER_TITLES, nextRound, PLAYER_NAMES, startMatch, takeTurn, type Match, type Move } from './game/match'
 import { DEFAULT_RULES, isRuleKey, readRuleSettings, RULE_KEYS, type RuleKey, type RuleSettings } from './game/ruleSettings'
 import { legalPlays, type Play } from './game/rules'
@@ -7,6 +7,7 @@ import { handSelection } from './handSelection'
 import { battleView, nickname, NICKNAME_LIMIT, ROOM_CODE, type BattleView, type RoomView } from './online/protocol'
 import { createRoom, joinRoom, type Room } from './online/room'
 import { createBattleMotion } from './battleMotion'
+import { bomberRankLabel } from './battleCues'
 import { watchForUpdates } from './appUpdate'
 import './theme.css'
 import './rooms.css'
@@ -109,7 +110,7 @@ app.innerHTML = `
       <div class="hand" aria-label="手札"></div>
       <p class="action-hint" id="action-hint"></p>
       <div id="bomber-ranks" hidden>
-        ${Array.from({ length: 4 }, (_, i) => `<label hidden>ランク ${i + 1} <select><option value="">選択</option>${RANKS.map(rank => `<option>${rank}</option>`).join('')}</select></label>`).join('')}
+        ${Array.from({ length: 4 }, (_, i) => `<label hidden>ランク ${i + 1} <select><option value="">選択</option>${BOMBER_RANKS.map(rank => `<option value="${rank}">${bomberRankLabel(rank)}</option>`).join('')}</select></label>`).join('')}
       </div>
       <div class="actions">
         <button type="button" id="play" aria-describedby="action-hint">出す</button>
@@ -135,7 +136,7 @@ app.innerHTML = `
     <p>ローカルルールは対戦前に設定でき、有効なものだけが適用されます。禁止上がりは初期設定ではオフです。</p>
     <p>同じ数字の組（1〜4枚）か、同じマークで3枚以上続く階段を出せます。場にカードがあるときは、同じ種類・枚数で、より強い組を出します。</p>
     <p>全員がパスすると場が流れます。8を含む組や階段は「8切り」。同じ数字4枚または4枚以上の階段で「革命」が起き、強さが逆転します。Jを出すと、場が流れるまで「11バック」で強さが反転します。ジョーカーは組や階段の代わりにもなります。</p>
-    <p>「クイーンボンバー」：出したQの枚数だけ異なるランクを指定し、全員が該当する手札を捨てます。「10捨て」：出した10の枚数まで、自分の手札を捨てられます。どちらも効果に数えるのは実際の札だけです。</p>
+    <p>「クイーンボンバー」：出したQの枚数だけ異なるランクを指定し、全員が該当する手札を捨てます。ジョーカーも指定できます。「10捨て」：出した10の枚数まで、自分の手札を捨てられます。どちらも効果に数えるのは実際の札だけです。</p>
     <p>「スペ3返し」：単体のジョーカーには♠3を出せます。場が流れて、♠3を出した人が次の先手になります。</p>
     <p>手札がなくなった順に、大富豪・富豪・貧民・大貧民が決まります。</p>
     <p>前回の大富豪が先に上がれなければ「都落ち」。2（強さが逆転中は3）やジョーカーを含む手、8切り、♠3の1枚出しで上がると「反則上がり」です。反則上がりは都落ちより下の順位になります。</p>
@@ -156,7 +157,7 @@ const playButton = get<HTMLButtonElement>('#play')
 const passButton = get<HTMLButtonElement>('#pass')
 const bomberRanks = get('#bomber-ranks')
 const rankInputs = Array.from(bomberRanks.querySelectorAll('select'))
-const chosenRanks = () => rankInputs.flatMap(input => RANKS.filter(rank => rank === input.value && !input.disabled))
+const chosenRanks = () => rankInputs.flatMap(input => BOMBER_RANKS.filter(rank => rank === input.value && !input.disabled))
 const selected = new Set<Card['id']>()
 let choices: readonly Play[] = []
 const localSeats = PLAYER_NAMES.map((name, i) => ({ name, cpu: i !== 0 }))
@@ -280,7 +281,7 @@ function turnEvent(): string {
   const effect = match.lastEffect
   if (effect) {
     if (effect.kind === 'spade3Return') return `${playerName(effect.player)}：スペ3返し！`
-    const label = effect.kind === 'queenBomber' ? `クイーンボンバー（${effect.ranks.join('・')}）` : '10捨て'
+    const label = effect.kind === 'queenBomber' ? `クイーンボンバー（${effect.ranks.map(bomberRankLabel).join('・')}）` : '10捨て'
     return `${playerName(effect.player)}：${label}・${effect.discardedCounts.reduce((sum, count) => sum + count, 0)}枚捨てた`
   }
   if (!match.last) return match.round > 1 ? '前回の順位に応じてカードを交換しました。' : 'カードを配りました。'
