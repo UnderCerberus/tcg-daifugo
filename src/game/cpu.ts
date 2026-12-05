@@ -15,24 +15,50 @@ function chooseEffect(match: Match, choice: NonNullable<Match['pendingChoice']>)
   const hand = match.hands[choice.player]
   const keepSpade3 = hasUnseenJoker(hand, match.played)
   if (choice.kind === 'queenBomber') {
+    const { count } = choice
     const known = new Set([...hand, ...match.played].map(card => card.id))
     const own = hand.flatMap(card => card.rank === 'JOKER' ? [] : [card.rank])
-    const goesOut = own.length === hand.length && new Set(own).size <= choice.count
+    const goesOut = own.length === hand.length && new Set(own).size <= count
     const smallestOpponent = Math.min(...match.hands.flatMap((cards, seat) =>
       seat !== choice.player && cards.length && !match.penalties.some(penalty => penalty.player === seat) ?
         [cards.length] : []))
-    const ranked = RANKS.map((rank, i) => {
+    const targets = RANKS.map((rank, i) => {
       const held = own.filter(value => value === rank).length
       const unseen = match.bombedRanks.includes(rank) ? 0 :
         DECK.filter(card => card.rank === rank && !known.has(card.id)).length
       const weight = 1 + power(i, match.reversed) / 12
       const counter = keepSpade3 && rank === '3' && hand.some(card => card.id === 'S-3')
-      return { rank, required: goesOut && held > 0, possible: unseen > 0,
-        risk: !goesOut && unseen >= smallestOpponent ? unseen : 0,
+      return { rank, held, unseen,
         score: (unseen - held * 1.5) * weight - (counter ? 5 : 0) }
-    }).sort((a, b) => Number(b.required) - Number(a.required) ||
-      Number(b.possible) - Number(a.possible) || a.risk - b.risk || b.score - a.score)
-    return { kind: 'queenBomber', ranks: ranked.slice(0, choice.count).map(({ rank }) => rank) }
+    })
+    let bestRanks: typeof RANKS[number][] = []
+    let bestLive = -1
+    let bestRisk = Infinity
+    let bestScore = -Infinity
+    const ranks: typeof bestRanks = []
+    function select(start: number, live: number, unseen: number, score: number): void {
+      if (ranks.length === count) {
+        const risk = !goesOut && unseen >= smallestOpponent ? unseen : 0
+        if (live > bestLive || (live === bestLive && (risk < bestRisk ||
+            (risk === bestRisk && score > bestScore)))) {
+          bestRanks = [...ranks]
+          bestLive = live
+          bestRisk = risk
+          bestScore = score
+        }
+        return
+      }
+      for (let i = start; i < targets.length; i++) {
+        const target = targets[i]
+        if (goesOut && target.held) continue
+        ranks.push(target.rank)
+        select(i + 1, live + Number(target.unseen > 0), unseen + target.unseen, score + target.score)
+        ranks.pop()
+      }
+    }
+    if (goesOut) ranks.push(...new Set(own))
+    select(0, 0, 0, 0)
+    return { kind: 'queenBomber', ranks: bestRanks }
   }
 
   const count = Math.min(hand.length, choice.max)

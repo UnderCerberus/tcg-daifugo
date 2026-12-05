@@ -59,6 +59,12 @@ describe('CPU strategy', () => {
     expect(chooseCpuMove(pending)).toEqual({ kind: 'queenBomber', ranks: ['A'] })
   })
 
+  it('avoids a combination of bomber ranks that together could empty an opposing hand', () => {
+    const match = position(cards('S-Q', 'H-Q', 'JOKER-1'), [], [6, 7, 7], cards('S-K', 'H-K', 'D-K'))
+    const pending = takeTurn(match, 0, { kind: 'play', ids: ['S-Q', 'H-Q'] })
+    expect(chooseCpuMove(pending)).toEqual({ kind: 'queenBomber', ranks: ['K', '2'] })
+  })
+
   it('skips ranks already bombed or fully played when resolving another bomber', () => {
     const hand = cards('S-Q', 'H-Q', 'C-6', 'JOKER-2')
     let match = position(hand, [], [7, 7, 7], cards('S-A', 'H-A', 'D-A', 'C-A'))
