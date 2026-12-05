@@ -123,6 +123,33 @@ export function createBattleMotion(root: HTMLElement) {
     detail.className = 'battle-effect-detail'
     detail.textContent = [primary.detail, ...cues.filter(cue => cue !== primary).map(cue => cue.title)].filter(Boolean).join(' · ')
     stage.append(backdrop, mark, title, detail)
+    if (primary.kind === 'cut') {
+      for (let i = 0; i < 2; i++) {
+        const blade = document.createElement('span')
+        blade.className = 'battle-slash'
+        stage.append(blade)
+        const angle = i ? 28 : -28
+        animate(blade, [
+          { transform: `translateX(${i ? '' : '-'}110%) rotate(${angle}deg) scaleX(.2)`, opacity: 0 },
+          { opacity: 1, offset: .1 },
+          { transform: `translateX(0) rotate(${angle}deg) scaleX(1)`, opacity: 1, offset: .45 },
+          { transform: `translateX(${i ? '-' : ''}25%) rotate(${angle}deg) scaleX(1.2)`, opacity: 0 },
+        ], { duration: 440, delay: 60 + i * 80, easing: snap, fill: 'both' })
+      }
+    }
+    if (primary.kind === 'revolution' || primary.kind === 'return') {
+      const direction = primary.kind === 'revolution' ? 1 : -1
+      animate(backdrop, [{ transform: `rotate(${-100 * direction}deg) scale(.7)` },
+        { transform: `rotate(${35 * direction}deg) scale(1.1)` }], { duration: 950, easing: snap, fill: 'both' })
+      animate(title, [{ transform: `perspective(550px) rotateX(${85 * direction}deg) scale(.65)`, opacity: 0 },
+        { transform: `perspective(550px) rotateX(${-8 * direction}deg) scale(1.08)`, opacity: 1, offset: .65 },
+        { transform: 'perspective(550px) rotateX(0) scale(1)', opacity: 1 }],
+      { duration: 480, easing: snap, fill: 'both' })
+    }
+    if (primary.kind === 'clear') animate(backdrop, [
+      { transform: 'rotate(-80deg) scale(1.4)', opacity: .45 },
+      { transform: 'rotate(60deg) scale(.2)', opacity: 0 },
+    ], { duration: 700, easing: 'ease-in', fill: 'both' })
     if (primary.kind === 'lock') {
       for (let i = 0; i < 2; i++) {
         const chain = document.createElement('span')

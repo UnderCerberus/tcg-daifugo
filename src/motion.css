@@ -90,8 +90,9 @@
 .battle-effect-detail { position: relative; max-inline-size: 90%; padding: 4px 10px; font-size: 12px; font-weight: 700; letter-spacing: .09em; background: #111312e8; }
 .battle-effect-detail:empty { display: none; }
 .battle-effect[data-kind='cut'] { --effect: #ff9f5a; }
-.battle-effect[data-kind='cut']::before { block-size: 11px; transform: rotate(-28deg); }
-.battle-effect[data-kind='cut']::after { block-size: 3px; transform: rotate(28deg); opacity: 1; }
+.battle-effect[data-kind='cut']::before, .battle-effect[data-kind='cut']::after { display: none; }
+.battle-slash { position: absolute; inset: 48% -20% auto; block-size: 8px; background: #fff6da; box-shadow: 0 0 12px 3px var(--effect), 0 0 35px var(--effect); }
+.battle-slash:last-child { block-size: 3px; inset-block-start: 60%; }
 .battle-effect[data-kind='revolution'] { --effect: #dc9dff; }
 .battle-effect[data-kind='return'] { --effect: #79e5db; }
 .battle-effect[data-kind='revolution'] .battle-effect-text, .battle-effect[data-kind='return'] .battle-effect-text { letter-spacing: .01em; }
@@ -140,7 +141,7 @@
   content: '';
 }
 .result-rank { margin: 0; color: #ffe5a4; font: 900 italic clamp(52px, 18vw, 86px)/1.2 var(--serif); letter-spacing: -.07em; text-shadow: 0 3px 0 #4b391d, 0 0 30px #d2b98550; }
-.results h2 { margin: 0; color: var(--muted); font: 500 13px var(--sans, sans-serif); letter-spacing: .1em; }
+.results #results-title { margin: 0; color: var(--muted); font: 500 13px sans-serif; letter-spacing: .1em; }
 .results[data-place='3'] .result-rank, .results[data-place='4'] .result-rank { color: #c7d6de; text-shadow: 0 3px 0 #253541, 0 0 26px #7a9caf35; }
 .results[data-place='3'] .result-hero::before, .results[data-place='4'] .result-hero::before { border-color: #899fac50; box-shadow: 0 0 40px #899fac15; transform: translate(-50%, -50%) rotate(15deg); }
 .results .standings { margin-block-start: 10px; }
@@ -149,7 +150,7 @@
 @media (prefers-reduced-motion: reduce) {
   .card[aria-pressed='true'], #play:not(:disabled) { animation: none; }
   .battle-effect { background: #111312ed; }
-  .battle-effect-rays, .battle-effect-mark, .battle-chain, .battle-effect::before, .battle-effect::after { display: none; }
+  .battle-effect-rays, .battle-effect-mark, .battle-chain, .battle-slash, .battle-effect::before, .battle-effect::after { display: none; }
   .battle-effect-text { font-size: 30px !important; text-shadow: none; }
   .battle-effect-detail { font-size: 12px; }
 }
