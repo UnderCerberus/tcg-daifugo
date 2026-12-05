@@ -127,27 +127,3 @@ export function chooseCpuMove(match: Match): Move {
   }
   return best ? move(best) : { kind: 'pass' }
 }
-
-export function chooseExchangeCards(hand: readonly Card[], count: number): readonly Card[] {
-  const plan = handPlan(hand, false)
-  const priority = (card: Card): number => {
-    const rank = strength(card)
-    return rank === eight ? 24 : card.suit === null ? 36 : rank === 0 ? 4 : rank - 1
-  }
-  let best: Card[] = []
-  let bestCost = Infinity
-  function consider(given: Card[]): void {
-    const cost = plan.cost(plan.full ^ plan.maskOf(given), false) * 0.65 + given.reduce((sum, card) => sum + priority(card), 0)
-    if (cost < bestCost) {
-      bestCost = cost
-      best = given
-    }
-  }
-  for (let first = 0; first < hand.length; first++) {
-    if (count === 1) consider([hand[first]])
-    else for (let second = first + 1; second < hand.length; second++) {
-      consider([hand[first], hand[second]])
-    }
-  }
-  return best
-}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { DECK, type Card } from './cards'
-import { chooseCpuMove, chooseExchangeCards } from './cpu'
+import { DECK, exchange, type Card } from './cards'
+import { chooseCpuMove } from './cpu'
 import { startMatch, takeTurn, type Match } from './match'
 import { legalPlays, resolvePlay } from './rules'
 
@@ -62,11 +62,14 @@ describe('CPU strategy', () => {
     expect(after.reversed).toBe(true)
   })
 
-  it('returns weak isolated cards in exchanges without sacrificing pairs, eights or jokers', () => {
-    const hand = cards('S-3', 'H-3', 'D-6', 'C-7', 'S-8', 'C-A', 'JOKER-1')
-    expect(chooseExchangeCards(hand, 1)).toEqual(cards('D-6'))
-    expect(chooseExchangeCards(hand, 2)).toEqual(cards('D-6', 'C-7'))
-    expect(chooseExchangeCards(cards('S-3', 'D-4', 'C-9'), 2)).toEqual(cards('S-3', 'D-4'))
+  it('requires the upper ranks to give their weakest cards even if it breaks a set', () => {
+    const hands = [
+      cards('S-3', 'H-3', 'D-3', 'C-7'), cards('S-4', 'H-4', 'D-6'),
+      cards('C-2', 'H-7'), cards('JOKER-1', 'S-A', 'C-9'),
+    ]
+    const { exchanges } = exchange(hands, [0, 1, 2, 3])
+    expect(exchanges[0]?.given).toEqual(cards('D-3', 'H-3'))
+    expect(exchanges[1]?.given).toEqual(cards('H-4'))
   })
 
   it('generates the same legal choices as exhaustive subsets in both rank orders', () => {

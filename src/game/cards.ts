@@ -36,8 +36,7 @@ export function deal(random = Math.random): Card[][] {
 
 export type CardExchange = { partner: number; given: readonly Card[]; received: readonly Card[] }
 
-export function exchange(hands: readonly (readonly Card[])[], finishOrder: readonly number[],
-  chooseReturn: (hand: readonly Card[], count: number, seat: number) => readonly Card[] = (hand, count) => hand.slice(0, count)): {
+export function exchange(hands: readonly (readonly Card[])[], finishOrder: readonly number[]): {
   hands: Card[][]
   exchanges: readonly (CardExchange | null)[]
 } {
@@ -46,9 +45,9 @@ export function exchange(hands: readonly (readonly Card[])[], finishOrder: reado
   for (const [highPlace, lowPlace, count] of [[0, 3, 2], [1, 2, 1]]) {
     const high = finishOrder[highPlace]
     const low = finishOrder[lowPlace]
-    const fromHigh = chooseReturn(result[high], count, high)
+    const fromHigh = result[high].splice(0, count)
     const fromLow = result[low].splice(-count)
-    result[high] = sortHand([...result[high].filter(card => !fromHigh.includes(card)), ...fromLow])
+    result[high] = sortHand([...result[high], ...fromLow])
     result[low] = sortHand([...result[low], ...fromHigh])
     exchanges[high] = { partner: low, given: fromHigh, received: fromLow }
     exchanges[low] = { partner: high, given: fromLow, received: fromHigh }

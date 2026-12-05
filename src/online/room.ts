@@ -141,7 +141,7 @@ export function createRoom(code: string, name: string, events: RoomEvents): Room
     },
     next: () => {
       if (closed || !match || match.turn !== -1) return
-      match = nextRound(match, undefined, seat => seats[seat].cpu)
+      match = nextRound(match)
       publish()
     },
     move: move => {

@@ -1,5 +1,4 @@
 import { deal, exchange, type Card, type CardExchange } from './cards'
-import { chooseExchangeCards } from './cpu'
 import { resolvePlay, type Play } from './rules'
 
 export { chooseCpuMove } from './cpu'
@@ -33,10 +32,9 @@ export function startMatch(random = Math.random): Match {
   return newRound(hands, 1, hands.findIndex(hand => hand.some(card => card.id === 'D-3')), [])
 }
 
-export function nextRound(match: Match, random = Math.random, isCpu: (seat: number) => boolean = () => false): Match {
+export function nextRound(match: Match, random = Math.random): Match {
   if (match.finish.length !== match.hands.length) return match
-  const { hands, exchanges } = exchange(deal(random), match.finish,
-    (hand, count, seat) => isCpu(seat) ? chooseExchangeCards(hand, count) : hand.slice(0, count))
+  const { hands, exchanges } = exchange(deal(random), match.finish)
   return newRound(hands, match.round + 1, match.finish[3], match.finish, exchanges)
 }
 

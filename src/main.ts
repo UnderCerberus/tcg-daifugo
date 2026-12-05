@@ -421,7 +421,7 @@ get('#next-round').addEventListener('click', () => {
     return
   }
   if (!localMatch) return
-  localMatch = nextRound(localMatch, undefined, seat => localSeats[seat].cpu)
+  localMatch = nextRound(localMatch)
   hand.scrollLeft = 0
   advanceLocal()
 })
