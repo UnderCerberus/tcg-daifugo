@@ -1,6 +1,6 @@
 # 大富豪カードバトル — UI契約
 
-Vite + TypeScript + DOM API。React等のUIフレームワーク・サーバーはありません。公開パスは `/tcg-daifugo/`。ローカルは `npm ci && npm run dev` → <http://localhost:5173/tcg-daifugo/>。本番確認は `npm run build && npm run preview` → <http://localhost:4173/tcg-daifugo/>。
+Vite + TypeScript + DOM API。React等のUIフレームワーク・専用バックエンドはありません。友達対戦は PeerJS / WebRTC で接続します。公開パスは `/tcg-daifugo/`。ローカルは `npm ci && npm run dev` → <http://localhost:5173/tcg-daifugo/>。本番確認は `npm run build && npm run preview` → <http://localhost:4173/tcg-daifugo/>。
 
 ## 画面の差し込み先
 
@@ -11,14 +11,18 @@ Vite + TypeScript + DOM API。React等のUIフレームワーク・サーバー�
 
 | 画面 | 親要素 | 安定したフック |
 | --- | --- | --- |
-| 共通 | `main#app[data-screen]` | `.game-header > h1 + #round-label`、開閉できる `details.rules` |
-| 対戦 | `#app[data-screen="battle"] #table.table` | `.opponents > .opponent[data-player="1"|"2"|"3"][data-active="true"|"false"]`。各子は `.opponent-name`、`.opponent-status`、`.opponent-count` |
+| 共通 | `main#app[data-screen]` | `.game-header > h1 + #round-label`、`#room-notice[role="status"]`（接続、退出、エラー）、`#leave-match`、開閉できる `details.rules` |
+| タイトル | `#app[data-screen="title"] #title.room-panel` | `#cpu-match`、`#room-form` 内の `#nickname`、`#create-room`、招待リンクが有効な場合の `#invited` と `#join-room` |
+| ロビー | `#app[data-screen="lobby"] #lobby.room-panel` | `#lobby-title`、`ol.lobby-seats > li[data-player][data-cpu]`。ホストのみ `#invite-controls`（`#invite-link`、`#share-invite`、`#copy-invite`）と `#start-room`、ゲストのみ `#lobby-wait` |
+| 対戦 | `#app[data-screen="battle"] #table.table` | `.opponents > .opponent[data-player][data-active="true"|"false"]`（自分以外の席 0〜3）。各子は `.opponent-name`、`.opponent-status`、`.opponent-count` |
 | 場 | `#table .field` | `.section-header > #field-title + #mode[data-reversed]`、`.field-cards > .card` または `.field-empty` |
 | ターン | `#table .status[role="status"]` | `#turn-label`、`#event-label` |
 | 手札 | `#table .player` | `#player-title`、`#hand-count`、`.hand > button.card[aria-pressed]`、`#action-hint`、`.actions > #play + #pass` |
-| 結果 | `#app[data-screen="results"] #results.results` | `#results-title`、`ol.standings > li[data-player]`（0が自分）、`#next-round` |
+| 結果 | `#app[data-screen="results"] #results.results` | `#results-title`、`ol.standings > li[data-player][data-self]`（`data-self="true"` が自分）、`#next-round`（ホスト・CPU対戦のみ）、`#round-wait`（ゲストのみ） |
 
-`#table` と `#results` は `hidden` で切り替えます。カードは押して選択と解除。選択状態は `aria-pressed`、CPUの番は手札とアクションを `disabled` にします。選択した組が合法な場合に「出す」、自分の番で場にカードがある場合に「パス」が有効です。対戦は最初の表示から始まります。4人戦の順位は「大富豪／富豪／貧民／大貧民」で、5人戦用の中位「平民」は使いません。
+`#title`、`#lobby`、`#table`、`#results` は `hidden` で切り替えます。オンラインの席番号 0 はホストです。招待リンクのクエリは `?room=<code>`。共有ボタンは端末が Web Share API に対応するときだけ表示します。空席・退出したゲストの席はCPUが担当します。
+
+カードは押して選択と解除。選択状態は `aria-pressed`。自分の番以外やオンラインでの送信待ちには手札とアクションを `disabled` にします。選択した組が合法な場合に「出す」、自分の番で場にカードがある場合に「パス」が有効です。4人戦の順位は「大富豪／富豪／貧民／大貧民」で、5人戦用の中位「平民」は使いません。
 
 ## カード絵
 

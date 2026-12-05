@@ -107,10 +107,10 @@ h2 { font-size: 12px; font-weight: 500; }
 .hand .card-title, .hand .card-rarity { display: none; }
 .action-hint { min-block-size: 30px; padding-top: 8px; color: var(--muted); font-size: 11px; line-height: 1.4; }
 .actions { display: grid; grid-template-columns: 1fr 2.2fr; gap: 12px; }
-.actions button, #next-round { min-block-size: 52px; border: 1px solid #ffffff36; border-radius: var(--radius); color: var(--text); background: transparent; font-size: 15px; }
+.actions button, #next-round, .room-panel button, #leave-match { min-block-size: 52px; border: 1px solid #ffffff36; border-radius: var(--radius); color: var(--text); background: transparent; font-size: 15px; }
 #pass { grid-column: 1; grid-row: 1; }
 #play { grid-column: 2; grid-row: 1; }
-#play, #next-round { border-color: var(--text); color: var(--accent-ink); background: var(--text); font-weight: 600; }
+#play, #next-round, #cpu-match, #start-room { border-color: var(--text); color: var(--accent-ink); background: var(--text); font-weight: 600; }
 .actions button:disabled { opacity: .32; }
 .actions button:not(:disabled):active, #next-round:active { transform: translateY(1px); }
 
@@ -127,8 +127,34 @@ h2 { font-size: 12px; font-weight: 500; }
 .standings { display: grid; gap: 0; padding: 0; margin: 28px 0 36px; list-style: none; counter-reset: rank; }
 .standings li { display: flex; align-items: center; gap: 20px; min-block-size: 65px; border-bottom: 1px solid var(--line); font-size: 14px; counter-increment: rank; }
 .standings li::before { min-inline-size: 22px; color: var(--muted); font: italic 27px var(--serif); content: counter(rank, decimal-leading-zero); }
-.standings [data-player="0"], .standings [data-player="0"]::before { color: var(--accent); }
+.standings [data-self="true"], .standings [data-self="true"]::before { color: var(--accent); }
 #next-round { inline-size: 100%; }
+
+#round-wait { font-size: 13px; color: var(--muted); }
+.opponent-name, .lobby-seats, .standings, .room-notice, .status { overflow-wrap: anywhere; }
+.opponent-name { max-inline-size: 100%; }
+.room-panel, #room-form, #invite-controls { display: grid; gap: 10px; }
+.room-panel { padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+.room-panel label, .room-panel p, .room-notice { font-size: 13px; color: var(--muted); }
+.room-notice { margin-bottom: 10px; }
+.room-panel input {
+  min-width: 0;
+  width: 100%;
+  min-block-size: 44px;
+  padding: 6px 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font: inherit;
+  color: var(--text);
+  background: var(--table);
+}
+.room-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.room-actions button { flex: 1 1 auto; padding-inline: 9px; }
+.room-panel button:disabled { opacity: .32; }
+#leave-match { inline-size: 100%; margin-top: 10px; }
+.lobby-seats { margin: 0; padding-inline-start: 26px; font-size: 14px; }
+.lobby-seats li { margin-block: 6px; }
+.lobby-seats [data-cpu="true"] { color: var(--muted); }
 
 .card {
   --suit-color: var(--suit-spades);

@@ -1,16 +1,45 @@
 import { renderCard } from './cards/renderCard'
 import type { Card } from './game/cards'
-import { chooseCpuMove, FOUR_PLAYER_TITLES, nextRound, PLAYER_NAMES, startMatch, takeTurn, type Move } from './game/match'
+import { chooseCpuMove, FOUR_PLAYER_TITLES, nextRound, PLAYER_NAMES, startMatch, takeTurn, type Match, type Move } from './game/match'
 import { resolvePlay } from './game/rules'
+import { battleView, nickname, NICKNAME_LIMIT, ROOM_CODE, type BattleView, type RoomView } from './online/protocol'
+import { createRoom, joinRoom, type Room } from './online/room'
 import './theme.css'
 
 const app = document.querySelector<HTMLElement>('#app')!
 app.innerHTML = `
   <header class="game-header">
     <h1>大富豪<span class="brand-mark" aria-hidden="true">♠</span></h1>
-    <span id="round-label" class="round-label"></span>
+    <span id="round-label" class="round-label" hidden></span>
   </header>
-  <div id="table" class="table">
+  <p id="room-notice" class="room-notice" role="status" hidden></p>
+  <section id="title" class="room-panel" aria-label="対戦モード">
+    <button type="button" id="cpu-match">CPU対戦</button>
+    <form id="room-form">
+      <p id="invited" hidden></p>
+      <label for="nickname">ニックネーム</label>
+      <input id="nickname" name="nickname" maxlength="${NICKNAME_LIMIT}" required autocomplete="nickname">
+      <div class="room-actions">
+        <button type="button" id="create-room">部屋を作る</button>
+        <button type="submit" id="join-room" hidden>部屋に参加</button>
+      </div>
+    </form>
+  </section>
+  <section id="lobby" class="room-panel" hidden aria-labelledby="lobby-title">
+    <h2 id="lobby-title" tabindex="-1">対戦ロビー</h2>
+    <ol class="lobby-seats"></ol>
+    <div id="invite-controls" hidden>
+      <label for="invite-link">招待リンク</label>
+      <input id="invite-link" type="url" readonly>
+      <div class="room-actions">
+        <button type="button" id="share-invite" hidden>リンクを共有</button>
+        <button type="button" id="copy-invite">リンクをコピー</button>
+      </div>
+    </div>
+    <button type="button" id="start-room" hidden>対戦開始</button>
+    <p id="lobby-wait" hidden>ホストが対戦を始めるまでお待ちください。</p>
+  </section>
+  <div id="table" class="table" hidden>
     <section class="opponents" aria-label="対戦相手"></section>
     <section class="field" aria-labelledby="field-title">
       <header class="section-header">
@@ -40,7 +69,9 @@ app.innerHTML = `
     <h2 id="results-title" tabindex="-1">ラウンド結果</h2>
     <ol class="standings"></ol>
     <button type="button" id="next-round">次のラウンドへ</button>
+    <p id="round-wait" hidden>ホストが次のラウンドを始めるまでお待ちください。</p>
   </section>
+  <button type="button" id="leave-match" hidden>タイトルへ戻る</button>
   <details class="rules">
     <summary>遊び方</summary>
     <p>同じ数字の組（1〜4枚）か、同じマークで3枚以上続く階段を出せます。場にカードがあるときは、同じ種類・枚数で、より強い組を出します。</p>
@@ -54,8 +85,37 @@ const hand = get('.hand')
 const playButton = get<HTMLButtonElement>('#play')
 const passButton = get<HTMLButtonElement>('#pass')
 const selected = new Set<Card['id']>()
-let match = startMatch()
+const localSeats = PLAYER_NAMES.map((name, i) => ({ name, cpu: i !== 0 }))
+const incoming = new URLSearchParams(location.search).get('room')
+const inviteCode = incoming && ROOM_CODE.test(incoming) ? incoming : null
+let match: BattleView
+let localMatch: Match | null = null
 let cpuTimer: ReturnType<typeof setTimeout> | undefined
+let room: Room | null = null
+let pending = false
+
+function show(screen: 'title' | 'lobby' | 'battle' | 'results'): boolean {
+  const changed = app.dataset.screen !== screen
+  app.dataset.screen = screen
+  get('#title').hidden = screen !== 'title'
+  get('#lobby').hidden = screen !== 'lobby'
+  get('#table').hidden = screen !== 'battle'
+  get('#results').hidden = screen !== 'results'
+  get('#round-label').hidden = screen === 'title' || screen === 'lobby'
+  get('#leave-match').hidden = screen === 'title' && !room
+  get('#leave-match').textContent = screen === 'title' ? 'キャンセル' : 'タイトルへ戻る'
+  return changed
+}
+
+function showNotice(message: string): void {
+  const notice = get('#room-notice')
+  if (notice.textContent !== message) notice.textContent = message
+  notice.hidden = !message
+}
+
+function playerName(player: number): string {
+  return player === match.you ? 'あなた' : match.seats[player].name
+}
 
 function playerTitle(player: number, order: readonly number[]): string {
   return FOUR_PLAYER_TITLES[order.indexOf(player)] ?? ''
@@ -68,52 +128,53 @@ function turnEvent(): string {
   if (play?.revolution) events.push(match.reversed ? '革命！' : '革命返し！')
   if (play?.cuts) events.push('8切り！')
   else if (cleared) events.push('場流し')
-  return `${PLAYER_NAMES[player]}：${events.join('・')}`
+  return `${playerName(player)}：${events.join('・')}`
 }
 
 function updateActions(): void {
-  const canAct = match.turn === 0
+  const canAct = match.turn === match.you && !pending
   const playable = canAct && selected.size > 0 && resolvePlay(
-    match.hands[0].filter(card => selected.has(card.id)), match.field?.play ?? null, match.reversed,
+    match.hand.filter(card => selected.has(card.id)), match.field?.play ?? null, match.reversed,
   )
   playButton.disabled = !playable
   passButton.disabled = !canAct || !match.field
-  get('#action-hint').textContent = !canAct ? '相手の番です' : !selected.size ? 'カードをタップして選択' :
+  get('#action-hint').textContent = pending ? '送信中…' : !canAct ? '相手の番です' : !selected.size ? 'カードをタップして選択' :
     playable ? `${selected.size}枚選択中` : 'この組み合わせは出せません'
 }
 
 function render(): void {
   const finished = match.turn === -1
-  app.dataset.screen = finished ? 'results' : 'battle'
+  const changed = show(finished ? 'results' : 'battle')
   get('#round-label').textContent = `第 ${match.round} ラウンド`
-  get('#results').hidden = !finished
-  get('#table').hidden = finished
   if (finished) {
     get('.standings').replaceChildren(...match.finish.map(player => {
       const item = document.createElement('li')
       item.dataset.player = String(player)
-      item.textContent = `${playerTitle(player, match.finish)} — ${PLAYER_NAMES[player]}`
+      item.dataset.self = String(player === match.you)
+      item.textContent = `${playerTitle(player, match.finish)} — ${playerName(player)}`
       return item
     }))
-    get('#results-title').focus()
+    get('#next-round').hidden = room !== null && !room.next
+    get('#round-wait').hidden = !get('#next-round').hidden
+    if (changed) get('#results-title').focus()
     return
   }
 
-  get('.opponents').replaceChildren(...[1, 2, 3].map(player => {
+  get('.opponents').replaceChildren(...match.seats.map((_, i) => i).filter(i => i !== match.you).map(player => {
     const tile = document.createElement('div')
     tile.className = 'opponent'
     tile.dataset.player = String(player)
     tile.dataset.active = String(match.turn === player)
     const label = document.createElement('strong')
     label.className = 'opponent-name'
-    label.textContent = PLAYER_NAMES[player]
+    label.textContent = playerName(player)
     const status = document.createElement('span')
     status.className = 'opponent-status'
     status.textContent = playerTitle(player, match.finish) ||
       (match.passed.includes(player) ? 'パス' : playerTitle(player, match.previousFinish)) || ''
     const count = document.createElement('span')
     count.className = 'opponent-count'
-    count.textContent = `残り ${match.hands[player].length} 枚`
+    count.textContent = `残り ${match.counts[player]} 枚`
     tile.append(label, status, count)
     return tile
   }))
@@ -132,16 +193,17 @@ function render(): void {
     field.append(empty)
   }
 
-  get('#turn-label').textContent = `${PLAYER_NAMES[match.turn]}の番`
+  get('#turn-label').textContent = `${playerName(match.turn)}の番`
   get('#event-label').textContent = turnEvent()
-  get('#hand-count').textContent = `残り ${match.hands[0].length} 枚`
+  get('#hand-count').textContent = `残り ${match.hand.length} 枚`
   const scroll = hand.scrollLeft
-  if (hand.dataset.cards !== match.hands[0].map(card => card.id).join(' ')) {
-    hand.replaceChildren(...match.hands[0].map(card => {
+  const handIds = match.hand.map(card => card.id).join(' ')
+  if (hand.dataset.cards !== handIds) {
+    hand.replaceChildren(...match.hand.map(card => {
       const button = renderCard(card, {
         selected: selected.has(card.id),
         onSelect: () => {
-          if (match.turn !== 0) return
+          if (match.turn !== match.you || pending) return
           if (!selected.delete(card.id)) selected.add(card.id)
           button.setAttribute('aria-pressed', String(selected.has(card.id)))
           updateActions()
@@ -149,41 +211,156 @@ function render(): void {
       })
       return button
     }))
-    hand.dataset.cards = match.hands[0].map(card => card.id).join(' ')
+    hand.dataset.cards = handIds
     hand.scrollLeft = scroll
   } else {
     hand.querySelectorAll<HTMLElement>('.card').forEach(card => {
       card.setAttribute('aria-pressed', String(selected.has(card.dataset.cardId as Card['id'])))
     })
   }
-  hand.querySelectorAll<HTMLButtonElement>('.card').forEach(button => { button.disabled = match.turn !== 0 })
+  hand.querySelectorAll<HTMLButtonElement>('.card').forEach(button => { button.disabled = match.turn !== match.you || pending })
   updateActions()
 }
 
-function advance(): void {
+function advanceLocal(): void {
   clearTimeout(cpuTimer)
+  if (!localMatch) return
+  match = battleView(localMatch, 0, localSeats)
   render()
   if (match.turn > 0) {
     cpuTimer = setTimeout(() => {
-      match = takeTurn(match, match.turn, chooseCpuMove(match))
-      advance()
+      if (!localMatch) return
+      localMatch = takeTurn(localMatch, localMatch.turn, chooseCpuMove(localMatch))
+      advanceLocal()
     }, 650)
   }
 }
 
 function submit(move: Move): void {
-  const next = takeTurn(match, 0, move)
-  if (next === match) return
-  match = next
-  selected.clear()
-  advance()
+  if (pending || match.turn !== match.you) return
+  if (room) {
+    if (!room.start) {
+      pending = true
+      render()
+    }
+    room.move(move)
+  } else if (localMatch) {
+    const next = takeTurn(localMatch, 0, move)
+    if (next === localMatch) return
+    localMatch = next
+    selected.clear()
+    advanceLocal()
+  }
 }
+
+function updateRoom(view: RoomView, notice: string): void {
+  showNotice(notice)
+  if (view.kind === 'lobby') {
+    const changed = show('lobby')
+    get('.lobby-seats').replaceChildren(...view.seats.map((seat, i) => {
+      const item = document.createElement('li')
+      item.dataset.player = String(i)
+      item.dataset.cpu = String(seat.cpu)
+      item.textContent = seat.cpu ? `${seat.name}（空席）` : `${seat.name}${i === 0 ? '（ホスト）' : ''}${i === view.you ? '（あなた）' : ''}`
+      return item
+    }))
+    const host = view.you === 0
+    get('#invite-controls').hidden = !host
+    get('#start-room').hidden = !host
+    get('#lobby-wait').hidden = host
+    if (changed) get('#lobby-title').focus()
+    return
+  }
+  if (match?.round !== view.battle.round || app.dataset.screen === 'lobby') hand.scrollLeft = 0
+  match = view.battle
+  pending = false
+  selected.clear()
+  render()
+}
+
+function returnToTitle(notice = ''): void {
+  clearTimeout(cpuTimer)
+  localMatch = null
+  room?.close()
+  room = null
+  pending = false
+  selected.clear()
+  hand.replaceChildren()
+  delete hand.dataset.cards
+  get('.field-cards').replaceChildren()
+  get('#room-form').querySelectorAll('button').forEach(button => { button.disabled = false })
+  show('title')
+  showNotice(notice)
+}
+
+function connect(host: boolean): void {
+  if (room) return
+  const input = get<HTMLInputElement>('#nickname')
+  const name = nickname(input.value)
+  input.value = name
+  if (!input.reportValidity()) return
+  const code = host ? Array.from(crypto.getRandomValues(new Uint8Array(6)), byte => byte.toString(16).padStart(2, '0')).join('') : inviteCode
+  if (!code) return
+  if (host) {
+    const url = new URL(import.meta.env.BASE_URL, location.origin)
+    url.searchParams.set('room', code)
+    get<HTMLInputElement>('#invite-link').value = url.href
+  }
+  const events = { update: updateRoom, closed: returnToTitle }
+  room = host ? createRoom(code, name, events) : joinRoom(code, name, events)
+  get('#room-form').querySelectorAll('button').forEach(button => { button.disabled = true })
+  show('title')
+  showNotice(host ? '部屋を作成しています…' : '部屋に接続しています…')
+}
+
+async function copyInvite(): Promise<void> {
+  const input = get<HTMLInputElement>('#invite-link')
+  try {
+    await navigator.clipboard.writeText(input.value)
+    showNotice('招待リンクをコピーしました。')
+  } catch {
+    input.focus()
+    input.select()
+    showNotice('選択した招待リンクをコピーしてください。')
+  }
+}
+
+get('#cpu-match').addEventListener('click', () => {
+  returnToTitle()
+  localMatch = startMatch()
+  advanceLocal()
+})
+get('#create-room').addEventListener('click', () => connect(true))
+get('#room-form').addEventListener('submit', event => {
+  event.preventDefault()
+  connect(!inviteCode)
+})
+get('#join-room').hidden = !inviteCode
+get('#invited').hidden = !inviteCode
+get('#invited').textContent = '招待された部屋に参加できます。'
+get('#start-room').addEventListener('click', () => room?.start?.())
+get('#leave-match').addEventListener('click', () => returnToTitle())
+get('#share-invite').hidden = typeof navigator.share !== 'function'
+get('#share-invite').addEventListener('click', async () => {
+  try {
+    await navigator.share({ title: '大富豪カードバトルに招待', url: get<HTMLInputElement>('#invite-link').value })
+  } catch (error) {
+    if (!(error instanceof DOMException && error.name === 'AbortError')) await copyInvite()
+  }
+})
+get('#copy-invite').addEventListener('click', copyInvite)
+window.addEventListener('pagehide', () => { if (room) returnToTitle() })
 
 playButton.addEventListener('click', () => submit({ kind: 'play', ids: [...selected] }))
 passButton.addEventListener('click', () => submit({ kind: 'pass' }))
 get('#next-round').addEventListener('click', () => {
-  match = nextRound(match)
+  if (room) {
+    room.next?.()
+    return
+  }
+  if (!localMatch) return
+  localMatch = nextRound(localMatch)
   hand.scrollLeft = 0
-  advance()
+  advanceLocal()
 })
-advance()
+returnToTitle(incoming !== null && !inviteCode ? '招待リンクを確認してください。' : '')
