@@ -1,4 +1,4 @@
-import { RANKS, SUITS, strength, type Card } from './cards'
+import { RANKS, SUITS, strength, type Card, type Suit } from './cards'
 
 export type Play = {
   kind: 'group' | 'sequence'
@@ -38,7 +38,16 @@ function beats(play: Play, field: Play, reversed: boolean): boolean {
   return reversed ? play.value < field.value : play.value > field.value
 }
 
-export function resolvePlay(cards: readonly Card[], field: Play | null, reversed: boolean): Play | null {
+export function suitLockAfter(field: Play | null, play: Play, lockedSuits: readonly Suit[] | null): readonly Suit[] | null {
+  if (lockedSuits || !field) return lockedSuits
+  const suits = new Set([...field.cards, ...play.cards].flatMap(card => card.suit === null ? [] : [card.suit]))
+  const suitCount = play.kind === 'sequence' ? 1 : play.cards.length
+  return suits.size === suitCount ? SUITS.filter(suit => suits.has(suit)) : null
+}
+
+export function resolvePlay(cards: readonly Card[], field: Play | null, reversed: boolean,
+  lockedSuits: readonly Suit[] | null = null): Play | null {
+  if (lockedSuits && cards.some(card => card.suit !== null && !lockedSuits.includes(card.suit))) return null
   const options = classify(cards)
   if (!field) return options[0] ?? null
   return options
@@ -46,7 +55,8 @@ export function resolvePlay(cards: readonly Card[], field: Play | null, reversed
     .sort((a, b) => reversed ? b.value - a.value : a.value - b.value)[0] ?? null
 }
 
-export function legalPlays(hand: readonly Card[], field: Play | null, reversed: boolean): Play[] {
+export function legalPlays(hand: readonly Card[], field: Play | null, reversed: boolean,
+  lockedSuits: readonly Suit[] | null = null): Play[] {
   const groups = RANKS.map(() => [] as number[])
   const rows = SUITS.map(() => RANKS.map(() => 0))
   const jokers: number[] = []
@@ -55,7 +65,7 @@ export function legalPlays(hand: readonly Card[], field: Play | null, reversed: 
   hand.forEach((card, i) => {
     const bit = 1 << i
     if (card.suit === null) jokers.push(bit)
-    else {
+    else if (!lockedSuits || lockedSuits.includes(card.suit)) {
       const rank = strength(card)
       groups[rank].push(bit)
       rows[SUITS.indexOf(card.suit)][rank] = bit
@@ -89,7 +99,7 @@ export function legalPlays(hand: readonly Card[], field: Play | null, reversed: 
   const result: Play[] = []
   for (const mask of [...masks].sort((a, b) => a - b)) {
     const cards = hand.filter((_, i) => (mask & (1 << i)) !== 0)
-    const play = resolvePlay(cards, field, reversed)
+    const play = resolvePlay(cards, field, reversed, lockedSuits)
     if (play) result.push(play)
   }
   return result

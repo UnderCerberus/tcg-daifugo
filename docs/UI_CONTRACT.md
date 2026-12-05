@@ -29,6 +29,12 @@ Vite + TypeScript + DOM API。React等のUIフレームワーク・専用バッ�
 
 CPU対戦とオンライン対戦の両方で、`BattleView.exchange` は `{ partner: number; given: readonly Card[]; received: readonly Card[] } | null` です。`partner` は交換相手の席番号（`seats[partner]`）、`given` は自分が渡した札、`received` は自分が受け取った札です。初回ラウンドや交換なしの場合は `null` です。他の席の交換内容は含みません。CPUが先手で動いた後も、現在のラウンド中は同じ内容を参照できます。
 
+### しばり
+
+CPU対戦・オンライン対戦ともに、`BattleView.lockedSuits` は `readonly Suit[] | null` です。スートは `S`・`H`・`D`・`C`、しばりなしは `null` です。続く出し札のスートの組が一致すると成立します（階段は同一スート、ジョーカーは不足するスートを補い、組が一意に決まる場合のみ成立）。場流し・8切り・次の配札で解除します。
+
+モーションは前後の `BattleView` を比較し、`lockedSuits` が `null` から配列になったときに再生できます。出した席と札は `last.player` と `last.play.cards` で確認できます。場が同時に流れた場合はしばり状態は残りません。
+
 ## カード絵
 
 カードIDは `S-3`〜`C-2` と `JOKER-1` / `JOKER-2`。スートは `S`（♠）・`H`（♥）・`D`（♦）・`C`（♣）、ジョーカーのデータ上のスートは `null`、DOMの `data-suit` は `joker` です。ランクは `3`–`10`、`J`、`Q`、`K`、`A`、`2`、`JOKER`。
