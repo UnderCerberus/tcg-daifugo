@@ -15,6 +15,73 @@ const play = (match: Match, ...ids: Card['id'][]) => takeTurn(match, match.turn,
 const pass = (match: Match) => takeTurn(match, match.turn, { kind: 'pass' })
 
 describe('Daifugo rules', () => {
+  it.each([false, true])('clears a locked single joker with only spade three (revolution: %s)', reversed => {
+    const initial = table(cards('H-6', 'D-K'), cards('JOKER-1', 'D-8'), cards('S-3', 'D-3', 'S-4'), cards('C-4'))
+    const pending = play(play({ ...initial, reversed }, 'H-6'), 'JOKER-1')
+    expect(pending.lockedSuits).toEqual(['H'])
+    expect(play(pending, 'D-3')).toBe(pending)
+    expect(play(pending, 'S-3', 'D-3')).toBe(pending)
+    const returned = play(pending, 'S-3')
+    expect(returned).toMatchObject({ field: null, lockedSuits: null, turn: 2, reversed, passed: [],
+      lastEffect: { kind: 'spade3Return', player: 2 } })
+    expect(returned.last?.play?.cards).toEqual(cards('S-3'))
+    const pair = resolvePlay(cards('JOKER-1', 'JOKER-2'), null, reversed)
+    expect(resolvePlay(cards('S-3'), pair, reversed)).toBeNull()
+  })
+
+  it('pauses for exactly one distinct rank per real queen and finishes simultaneous outs in seat order', () => {
+    const initial = table(cards('S-9', 'C-9'), cards('H-Q', 'S-Q', 'JOKER-1', 'D-9', 'H-9'),
+      cards('H-5', 'S-5'), cards('C-J'))
+    const led = play({ ...initial, turn: 1 }, 'H-Q', 'S-Q', 'JOKER-1')
+    expect(led.pendingChoice).toEqual({ kind: 'queenBomber', player: 1, count: 2 })
+    expect(pass(led)).toBe(led)
+    expect(takeTurn(led, 2, { kind: 'queenBomber', ranks: ['9', '5'] })).toBe(led)
+    expect(takeTurn(led, 1, { kind: 'queenBomber', ranks: ['9', '9'] })).toBe(led)
+    const bombed = takeTurn(led, 1, { kind: 'queenBomber', ranks: ['9', '5'] })
+    expect(bombed.finish).toEqual([1, 2, 0, 3])
+    expect(bombed.turn).toBe(-1)
+    expect(bombed.pendingChoice).toBeNull()
+    expect(bombed.lastEffect).toEqual({ kind: 'queenBomber', player: 1, ranks: ['9', '5'], discardedCounts: [2, 2, 2, 0] })
+  })
+
+  it('preserves the field and suit lock through an optional 10 discard', () => {
+    const initial = table(cards('S-9', 'C-7'), cards('S-10', 'H-7', 'D-7'), cards('H-2'), cards('D-Q'))
+    const pending = play(play(initial, 'S-9'), 'S-10')
+    expect(pending.pendingChoice).toEqual({ kind: 'tenDiscard', player: 1, max: 1 })
+    expect(pending.lockedSuits).toEqual(['S'])
+    expect(takeTurn(pending, 1, { kind: 'tenDiscard', ids: ['H-7', 'D-7'] })).toBe(pending)
+    expect(takeTurn(pending, 1, { kind: 'tenDiscard', ids: ['H-2'] })).toBe(pending)
+    const skipped = takeTurn(pending, 1, { kind: 'tenDiscard', ids: [] })
+    expect(skipped.hands).toEqual(pending.hands)
+    expect(skipped.field).toEqual(pending.field)
+    expect(skipped.lockedSuits).toEqual(['S'])
+    expect(skipped.turn).toBe(2)
+    expect(skipped.lastEffect).toEqual({ kind: 'tenDiscard', player: 1, discardedCounts: [0, 0, 0, 0] })
+  })
+
+  it('resolves both effects in order after an eight cut and passes the lead if 10 discard goes out', () => {
+    const lead = play(table(cards('S-8', 'S-9', 'S-10', 'S-J', 'S-Q', 'C-7'),
+      cards('H-3', 'H-5'), cards('S-3', 'D-5'), cards('D-3', 'C-5')), 'S-8', 'S-9', 'S-10', 'S-J', 'S-Q')
+    expect(lead.field).toBeNull()
+    expect(lead.last?.cleared).toBe(true)
+    const bombed = takeTurn(lead, 0, { kind: 'queenBomber', ranks: ['3'] })
+    expect(bombed.lastEffect?.kind).toBe('queenBomber')
+    expect(bombed.pendingChoice).toEqual({ kind: 'tenDiscard', player: 0, max: 1 })
+    const discarded = takeTurn(bombed, 0, { kind: 'tenDiscard', ids: ['C-7'] })
+    expect(discarded.finish).toEqual([0])
+    expect(discarded.turn).toBe(1)
+    expect(discarded.field).toBeNull()
+    expect(discarded.lastEffect).toEqual({ kind: 'tenDiscard', player: 0, discardedCounts: [1, 0, 0, 0] })
+  })
+
+  it('skips choice prompts after going out and does not count a joker as a ten', () => {
+    const others = [cards('H-3'), cards('D-3'), cards('C-3')]
+    expect(play(table(cards('S-Q'), ...others), 'S-Q').pendingChoice).toBeNull()
+    expect(play(table(cards('S-10'), ...others), 'S-10').pendingChoice).toBeNull()
+    const substituted = play(table(cards('S-8', 'S-9', 'S-J', 'JOKER-1', 'C-7'), ...others), 'S-8', 'S-9', 'S-J', 'JOKER-1')
+    expect(substituted.pendingChoice).toBeNull()
+  })
+
   it('locks consecutive matching singles, ignores intervening passes, and clears the lock with the field', () => {
     let match = table(cards('S-3', 'H-10'), cards('S-4', 'H-A'), cards('H-5', 'C-9'), cards('C-6', 'C-10'))
     match = pass(play(match, 'S-3'))

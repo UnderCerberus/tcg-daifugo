@@ -1,5 +1,5 @@
 import { renderCard } from './cards/renderCard'
-import type { Card } from './game/cards'
+import { RANKS, type Card } from './game/cards'
 import { chooseCpuMove, FOUR_PLAYER_TITLES, nextRound, PLAYER_NAMES, startMatch, takeTurn, type Match, type Move } from './game/match'
 import { legalPlays, type Play } from './game/rules'
 import { handSelection } from './handSelection'
@@ -81,6 +81,9 @@ app.innerHTML = `
       </header>
       <div class="hand" aria-label="手札"></div>
       <p class="action-hint" id="action-hint"></p>
+      <div id="bomber-ranks" hidden>
+        ${Array.from({ length: 4 }, (_, i) => `<label hidden>ランク ${i + 1} <select><option value="">選択</option>${RANKS.map(rank => `<option>${rank}</option>`).join('')}</select></label>`).join('')}
+      </div>
       <div class="actions">
         <button type="button" id="play" aria-describedby="action-hint">出す</button>
         <button type="button" id="pass">パス</button>
@@ -98,6 +101,8 @@ app.innerHTML = `
     <summary>遊び方</summary>
     <p>同じ数字の組（1〜4枚）か、同じマークで3枚以上続く階段を出せます。場にカードがあるときは、同じ種類・枚数で、より強い組を出します。</p>
     <p>全員がパスすると場が流れます。8を含む組や階段は「8切り」。同じ数字4枚で「革命」が起き、強さが逆転します。ジョーカーは最強のカードで、組や階段の代わりにもなります。</p>
+    <p>「クイーンボンバー」：出したQの枚数だけ異なるランクを指定し、全員が該当する手札を捨てます。「10捨て」：出した10の枚数まで、自分の手札を捨てられます。どちらも効果に数えるのは実際の札だけです。</p>
+    <p>「スペ3返し」：単体のジョーカーには♠3を出せます。場が流れて、♠3を出した人が次の先手になります。</p>
     <p>手札がなくなった順に、大富豪・富豪・貧民・大貧民が決まります。</p>
     <p>次のラウンドの交換は自動です。大富豪と大貧民は2枚、富豪と貧民は1枚ずつ。下位が強い順、上位が弱い順に札を渡します。先手は前回の大貧民です。</p>
   </details>
@@ -114,6 +119,9 @@ const hand = get('.hand')
 const battleMotion = createBattleMotion(app)
 const playButton = get<HTMLButtonElement>('#play')
 const passButton = get<HTMLButtonElement>('#pass')
+const bomberRanks = get('#bomber-ranks')
+const rankInputs = Array.from(bomberRanks.querySelectorAll('select'))
+const chosenRanks = () => rankInputs.flatMap(input => RANKS.filter(rank => rank === input.value && !input.disabled))
 const selected = new Set<Card['id']>()
 let choices: readonly Play[] = []
 const localSeats = PLAYER_NAMES.map((name, i) => ({ name, cpu: i !== 0 }))
@@ -197,6 +205,12 @@ function renderExchange(): void {
 }
 
 function turnEvent(): string {
+  const effect = match.lastEffect
+  if (effect) {
+    if (effect.kind === 'spade3Return') return `${playerName(effect.player)}：スペ3返し！`
+    const label = effect.kind === 'queenBomber' ? `クイーンボンバー（${effect.ranks.join('・')}）` : '10捨て'
+    return `${playerName(effect.player)}：${label}・${effect.discardedCounts.reduce((sum, count) => sum + count, 0)}枚捨てた`
+  }
   if (!match.last) return match.round > 1 ? '前回の順位に応じてカードを交換しました。' : 'カードを配りました。'
   const { player, kind, play, cleared } = match.last
   const events = [kind === 'pass' ? 'パス' : `${play!.cards.length}枚出した`]
@@ -212,6 +226,38 @@ function updateActions(selectionChanged = false): void {
   const previouslyPlayable = !playButton.disabled
   const focused = document.activeElement
   const canAct = match.turn === match.you && !pending
+  const effect = match.pendingChoice
+  const bomber = effect?.kind === 'queenBomber' && effect.player === match.you ? effect : null
+  const bomberKey = bomber ? `${match.round}:${match.last?.play?.cards.map(card => card.id).join(',')}` : ''
+  if (bomberRanks.dataset.play !== bomberKey) {
+    for (const input of rankInputs) input.value = ''
+    bomberRanks.dataset.play = bomberKey
+  }
+  bomberRanks.hidden = !bomber
+  rankInputs.forEach((input, i) => {
+    const visible = !!bomber && i < bomber.count
+    input.parentElement!.hidden = !visible
+    input.disabled = !visible || !canAct
+  })
+  playButton.textContent = effect?.kind === 'queenBomber' ? '決定' : effect?.kind === 'tenDiscard' ? '捨てる' : '出す'
+  passButton.textContent = effect?.kind === 'tenDiscard' ? '捨てない' : 'パス'
+
+  if (effect) {
+    const ranks = chosenRanks()
+    hand.dataset.actionable = String(canAct && effect.kind === 'tenDiscard')
+    hand.querySelectorAll<HTMLButtonElement>('.card').forEach(button => {
+      button.disabled = !canAct || effect.kind !== 'tenDiscard' ||
+        (selected.size >= effect.max && !selected.has(button.dataset.cardId as Card['id']))
+    })
+    playButton.disabled = !canAct || (effect.kind === 'queenBomber' ?
+      new Set(ranks).size !== effect.count : !selected.size || selected.size > effect.max)
+    passButton.disabled = !canAct || effect.kind !== 'tenDiscard'
+    const name = effect.kind === 'queenBomber' ? 'クイーンボンバー' : '10捨て'
+    get('#action-hint').textContent = pending ? '送信中…' : !canAct ? `${playerName(effect.player)}が${name}を選択中` :
+      effect.kind === 'queenBomber' ? `クイーンボンバー：異なるランクを${effect.count}つ選択` :
+        `10捨て：手札から${effect.max}枚まで選択（${selected.size}枚選択中）`
+    return
+  }
   const selection = handSelection(choices, selected)
   const playable = canAct && selection.playable
   hand.dataset.actionable = String(canAct)
@@ -322,7 +368,8 @@ function render(revealResults = false): void {
       card.setAttribute('aria-pressed', String(selected.has(card.dataset.cardId as Card['id'])))
     })
   }
-  choices = match.turn === match.you && !pending ? legalPlays(match.hand, match.field?.play ?? null, match.reversed, match.lockedSuits) : []
+  choices = match.turn === match.you && !pending && !match.pendingChoice ?
+    legalPlays(match.hand, match.field?.play ?? null, match.reversed, match.lockedSuits) : []
   updateActions()
   battleMotion.present(match)
   if (finished && !resultsTimer) {
@@ -485,8 +532,14 @@ get('#share-invite').addEventListener('click', async () => {
 get('#copy-invite').addEventListener('click', copyInvite)
 window.addEventListener('pagehide', () => { if (room) returnToTitle() })
 
-playButton.addEventListener('click', () => submit({ kind: 'play', ids: [...selected] }))
-passButton.addEventListener('click', () => submit({ kind: 'pass' }))
+rankInputs.forEach(input => input.addEventListener('change', () => updateActions()))
+playButton.addEventListener('click', () => {
+  const kind = match.pendingChoice?.kind
+  submit(kind === 'queenBomber' ? { kind, ranks: chosenRanks() } :
+    { kind: kind === 'tenDiscard' ? kind : 'play', ids: [...selected] })
+})
+passButton.addEventListener('click', () => submit(match.pendingChoice?.kind === 'tenDiscard' ?
+  { kind: 'tenDiscard', ids: [] } : { kind: 'pass' }))
 get('#next-round').addEventListener('click', () => {
   if (room) {
     room.next?.()

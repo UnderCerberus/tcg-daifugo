@@ -51,6 +51,15 @@ CPU対戦・オンライン対戦ともに、`BattleView.lockedSuits` は `reado
 
 成立時は左右の金線が閉じる「しばり」の演出を表示します。成立中は `#suit-lock` とターン通知に対象のマークを残し、解除時に消します。すでに成立している状態の初回受信や継続ターンでは再生しません。
 
+### クイーンボンバー・10捨て・スペ3返し
+
+CPU対戦・オンライン対戦ともに、`BattleView.pendingChoice` は `null`、`{ kind: 'queenBomber', player, count }` または `{ kind: 'tenDiscard', player, max }` です。全員が同じ選択待ち情報を受け取り、`turn === player` の間、本人だけが選択できます。クイーンボンバーは `{ kind: 'queenBomber', ranks }`（`count` 個の異なるランク、3〜2）、10捨ては `{ kind: 'tenDiscard', ids }`（自分の札IDを0〜`max` 個）を送信します。オンラインではホストが手番・内容・リビジョンを検証します。本人が退出したらCPUが選びます。
+
+- クイーンボンバーは全員の手札から指定ランクをすべて捨て、同時に手札がなくなった場合は発動者から席順で上がります。10捨ての対象は自分の手札のみです。実際のQ・10だけを数え、ジョーカーによる代用は含めません。両方を含む階段はQから解決し、発動者が上がった時点で残りの選択を省略します。革命・しばり・8切りは出した札に従って適用し、次の手番は選択解決後に決めます。
+- スペ3返しは単体ジョーカーに対する単体の♠3で、自動で場を流します。革命やしばりに関係なく有効です。♠3を出した席（上がった場合は次の席）が先手になります。
+- `BattleView.lastEffect` は `null`、`{ kind: 'queenBomber', player, ranks, discardedCounts }`、`{ kind: 'tenDiscard', player, discardedCounts }` または `{ kind: 'spade3Return', player }`。捨てた札のIDは配信せず、`discardedCounts` は席番号順の枚数のみです。解決時に更新され、次の通常の出札・パスまたは配札で `null` に戻ります（もう一つ効果があればその解決結果で上書き）。演出は前後の `lastEffect` の変化を使い、スペ3返しで出た札は既存の `last.play.cards` から取得できます。
+- `#bomber-ranks` は選択者にだけ表示されるランク選択欄です。10捨ては既存の手札と `#play`・`#pass` を使います。
+
 ## カード絵
 
 カードIDは `S-3`〜`C-2` と `JOKER-1` / `JOKER-2`。スートは `S`（♠）・`H`（♥）・`D`（♦）・`C`（♣）、ジョーカーのデータ上のスートは `null`、DOMの `data-suit` は `joker` です。ランクは `3`–`10`、`J`、`Q`、`K`、`A`、`2`、`JOKER`。

@@ -21,6 +21,25 @@ function position(hand: Card[], board: Card[] = [], sizes = [7, 7, 7], played: C
 }
 
 describe('CPU strategy', () => {
+  it('keeps spade three against unseen jokers and uses it to beat a locked joker', () => {
+    const hand = cards('S-3', 'C-4', 'H-A')
+    expect(chooseCpuMove(position(hand))).toEqual({ kind: 'play', ids: ['C-4'] })
+    const joker = position(hand, cards('JOKER-1'))
+    expect(chooseCpuMove({ ...joker, lockedSuits: ['H'] })).toEqual({ kind: 'play', ids: ['S-3'] })
+  })
+
+  it('uses a bomber rank to go out before considering unseen opposing ranks', () => {
+    const match = position(cards('D-5', 'H-5'))
+    expect(chooseCpuMove({ ...match, pendingChoice: { kind: 'queenBomber', player: 0, count: 1 } }))
+      .toEqual({ kind: 'queenBomber', ranks: ['5'] })
+  })
+
+  it('uses 10 discard to remove a weak isolated card instead of a combo or control card', () => {
+    const match = position(cards('D-4', 'D-5', 'D-6', 'C-5', 'H-2', 'S-3'))
+    expect(chooseCpuMove({ ...match, pendingChoice: { kind: 'tenDiscard', player: 0, max: 1 } }))
+      .toEqual({ kind: 'tenDiscard', ids: ['C-5'] })
+  })
+
   it('passes when a suit lock forbids all replies', () => {
     const match = position(cards('H-5', 'C-A'), cards('S-4'))
     expect(chooseCpuMove({ ...match, lockedSuits: ['S'] })).toEqual({ kind: 'pass' })

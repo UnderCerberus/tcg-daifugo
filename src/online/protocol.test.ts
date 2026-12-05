@@ -4,6 +4,28 @@ import { chooseCpuMove, nextRound, startMatch, takeTurn } from '../game/match'
 import { applyGuestMove, battleView, parseGuestMessage } from './protocol'
 
 describe('online battle protocol', () => {
+  it('accepts only legal, current-revision special choices and publishes counts without discarded IDs', () => {
+    const seats = ['Host', 'Guest', 'CPU 2', 'CPU 3'].map((name, i) => ({ name, cpu: i > 1 }))
+    const initial = {
+      ...startMatch(() => 0.5),
+      turn: 1,
+      hands: [['S-3'], ['S-10', 'H-A', 'JOKER-2'], ['H-5'], ['S-6']].map(ids => DECK.filter(card => ids.includes(card.id))),
+    }
+    const pending = takeTurn(initial, 1, { kind: 'play', ids: ['S-10'] })
+    const discard = parseGuestMessage({ type: 'move', revision: 2, move: { kind: 'tenDiscard', ids: ['H-A'] } })!
+    expect(battleView(pending, 0, seats).pendingChoice).toEqual({ kind: 'tenDiscard', player: 1, max: 1 })
+    expect(applyGuestMove(pending, 1, 3, discard)).toBe(pending)
+    const after = applyGuestMove(pending, 1, 2, discard)
+    expect(battleView(after, 0, seats).lastEffect).toEqual({ kind: 'tenDiscard', player: 1, discardedCounts: [0, 1, 0, 0] })
+    expect(JSON.stringify(battleView(after, 0, seats))).not.toMatch(/H-A|JOKER-2/)
+    expect(parseGuestMessage({ type: 'move', revision: 2, move: { kind: 'tenDiscard', ids: [] } }))
+      .toEqual({ type: 'move', revision: 2, move: { kind: 'tenDiscard', ids: [] } })
+    expect(parseGuestMessage({ type: 'move', revision: 2, move: { kind: 'queenBomber', ranks: ['A', 'A'] } })).toBeNull()
+    expect(parseGuestMessage({ type: 'move', revision: 2, move: { kind: 'queenBomber', ranks: ['JOKER'] } })).toBeNull()
+    expect(parseGuestMessage({ type: 'move', revision: 2, move: { kind: 'queenBomber', ranks: ['A', '2'] } }))
+      .toEqual({ type: 'move', revision: 2, move: { kind: 'queenBomber', ranks: ['A', '2'] } })
+  })
+
   it('publishes the same suit lock to every viewer and rejects off-suit guest plays', () => {
     const seats = ['Host', 'Guest 1', 'Guest 2', 'CPU'].map((name, i) => ({ name, cpu: i === 3 }))
     const initial = {
