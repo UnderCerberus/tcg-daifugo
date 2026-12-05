@@ -1,0 +1,42 @@
+# 大富豪カードバトル — UI契約
+
+Vite + TypeScript + DOM API。React等のUIフレームワーク・サーバーはありません。公開パスは `/tcg-daifugo/`。ローカルは `npm ci && npm run dev` → <http://localhost:5173/tcg-daifugo/>。本番確認は `npm run build && npm run preview` → <http://localhost:4173/tcg-daifugo/>。
+
+## 画面の差し込み先
+
+- `index.html`: メタデータ、ホーム画面用マニフェスト・アイコン、`main#app`。
+- `src/main.ts`: 画面の静的DOMと対戦状態の描画。見た目の変更時には下記のIDと、コードが参照するクラスを維持してください。
+- `src/theme.css`: レイアウト・表示・カード枠。ゲーム処理を変更せずに置き換え可能です。
+- `src/cards/renderCard.ts`: 手札・場の共通カードDOM。ルールとCPUは `src/game/` に分離しています。
+
+| 画面 | 親要素 | 安定したフック |
+| --- | --- | --- |
+| 共通 | `main#app[data-screen]` | `.game-header > h1 + #round-label`、開閉できる `details.rules` |
+| 対戦 | `#app[data-screen="battle"] #table.table` | `.opponents > .opponent[data-player="1"|"2"|"3"][data-active="true"|"false"]`。各子は `.opponent-name`、`.opponent-status`、`.opponent-count` |
+| 場 | `#table .field` | `.section-header > #field-title + #mode[data-reversed]`、`.field-cards > .card` または `.field-empty` |
+| ターン | `#table .status[role="status"]` | `#turn-label`、`#event-label` |
+| 手札 | `#table .player` | `#player-title`、`#hand-count`、`.hand > button.card[aria-pressed]`、`#action-hint`、`.actions > #play + #pass` |
+| 結果 | `#app[data-screen="results"] #results.results` | `#results-title`、`ol.standings > li[data-player]`（0が自分）、`#next-round` |
+
+`#table` と `#results` は `hidden` で切り替えます。カードは押して選択と解除。選択状態は `aria-pressed`、CPUの番は手札とアクションを `disabled` にします。選択した組が合法な場合に「出す」、自分の番で場にカードがある場合に「パス」が有効です。対戦は最初の表示から始まります。4人戦の順位は「大富豪／富豪／貧民／大貧民」で、5人戦用の中位「平民」は使いません。
+
+## カード絵
+
+カードIDは `S-3`〜`C-2` と `JOKER-1` / `JOKER-2`。スートは `S`（♠）・`H`（♥）・`D`（♦）・`C`（♣）、ジョーカーのデータ上のスートは `null`、DOMの `data-suit` は `joker` です。ランクは `3`–`10`、`J`、`Q`、`K`、`A`、`2`、`JOKER`。
+
+1. 絵を `public/cards/<id>.webp` に置きます（例: `public/cards/S-3.webp`）。
+2. `src/cards/cardArt.ts` の `cardArt` に、ID別の `{ name, title, rarity, artUrl? }` を設定します。名前・肩書きは日本語の表示文字列、レア度は `N | R | SR | SSR | UR`。標準カードではランクごとの初期キャラクターを共有し、各IDに個別の絵や名前を割り当てられます。たとえば `cardArt['S-3'].artUrl = 'cards/S-3.webp'` をマップの定義後に追加します。
+3. `artUrl` は先頭にスラッシュを付けず、公開ベースからの相対パスにします。`public/` は含みません。未設定または読み込み失敗の場合は、スートの紋章とグラデーションを表示します。
+
+カードは `.card[data-card-id][data-suit][data-rank][data-rarity]`。直下に `.card-corner`、`.card-rarity`、`.card-art`（`.card-emblem` と任意の `img`）、`.card-name`、`.card-title` があります。手札は `button`、場は `div`。絵は `object-fit: cover` なので端が切れる場合があります。
+
+## テーマ変数
+
+`src/theme.css` の `:root` で定義します。
+
+- 台とパネル: `--page`、`--panel`、`--table`、`--line`、`--radius`。
+- 文字と操作: `--text`、`--muted`、`--accent`、`--accent-ink`。
+- カード: `--card-surface`、`--card-border`、`--card-width`、`--card-height`。
+- スート別: `--suit-spades`、`--suit-hearts`、`--suit-diamonds`、`--suit-clubs`、`--suit-joker`。カード内では `--suit-color` に割り当てます。
+
+小さな画面では手札と場のカードを横スクロールにします。変更時は選択状態、操作不可状態、画面端のセーフエリアが見えることをiPhone向けの幅で確認してください。

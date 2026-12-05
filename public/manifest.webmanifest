@@ -1,0 +1,14 @@
+{
+  "name": "大富豪カードバトル",
+  "short_name": "大富豪",
+  "lang": "ja",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#101827",
+  "theme_color": "#101827",
+  "icons": [
+    { "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "./icon.png", "sizes": "192x192", "type": "image/png" }
+  ]
+}
