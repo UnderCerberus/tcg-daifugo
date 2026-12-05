@@ -1,5 +1,7 @@
 import { deal, exchange, type Card, type CardExchange } from './cards'
-import { legalPlays, resolvePlay, type Play } from './rules'
+import { resolvePlay, type Play } from './rules'
+
+export { chooseCpuMove } from './cpu'
 
 export const PLAYER_NAMES = ['あなた', 'CPU 1', 'CPU 2', 'CPU 3'] as const
 export const TITLES = ['大富豪', '富豪', '平民', '貧民', '大貧民'] as const
@@ -8,6 +10,7 @@ export const FOUR_PLAYER_TITLES = [TITLES[0], TITLES[1], TITLES[3], TITLES[4]] a
 export type Match = {
   round: number
   hands: readonly (readonly Card[])[]
+  played: readonly Card[]
   exchanges: readonly (CardExchange | null)[]
   turn: number
   field: { player: number; play: Play } | null
@@ -21,7 +24,7 @@ export type Move = { kind: 'play'; ids: readonly Card['id'][] } | { kind: 'pass'
 
 function newRound(hands: Card[][], round: number, turn: number, previousFinish: readonly number[],
   exchanges: Match['exchanges'] = []): Match {
-  return { hands, exchanges, round, turn, previousFinish, field: null, passed: [], reversed: false, finish: [], last: null }
+  return { hands, played: [], exchanges, round, turn, previousFinish, field: null, passed: [], reversed: false, finish: [], last: null }
 }
 
 export function startMatch(random = Math.random): Match {
@@ -69,7 +72,7 @@ export function takeTurn(match: Match, player: number, move: Move): Match {
     updatedFinish.push(updatedHands.findIndex((hand, i) => hand.length > 0 && !updatedFinish.includes(i)))
   }
   const updated = {
-    ...match, hands: updatedHands, finish: updatedFinish, reversed: reversed !== play.revolution,
+    ...match, hands: updatedHands, played: [...match.played, ...cards], finish: updatedFinish, reversed: reversed !== play.revolution,
   }
   const follower = nextActive(updated, player, [...passed, player])
   const cleared = play.cuts || follower === -1
@@ -81,17 +84,4 @@ export function takeTurn(match: Match, player: number, move: Move): Match {
       cleared ? (updatedHands[player].length ? player : nextActive(updated, player)) : follower,
     last: { player, kind: 'play', play, cleared },
   }
-}
-
-export function chooseCpuMove(match: Match): Move {
-  const hand = match.hands[match.turn]
-  const options = legalPlays(hand, match.field?.play ?? null, match.reversed)
-  function score(play: Play): number {
-    if (play.cards.length === hand.length) return 1000
-    const jokers = play.cards.filter(card => card.suit === null).length
-    const power = match.reversed && !jokers ? 12 - play.value : play.value
-    return play.cards.length * 20 - power - jokers * 15 + (play.cuts ? 5 : 0)
-  }
-  const best = options.sort((a, b) => score(b) - score(a))[0]
-  return best ? { kind: 'play', ids: best.cards.map(card => card.id) } : { kind: 'pass' }
 }

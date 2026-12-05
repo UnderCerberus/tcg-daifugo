@@ -1,0 +1,90 @@
+import { describe, expect, it } from 'vitest'
+import { DECK, exchange, type Card } from './cards'
+import { chooseCpuMove } from './cpu'
+import { startMatch, takeTurn, type Match } from './match'
+import { legalPlays, resolvePlay } from './rules'
+
+function cards(...ids: Card['id'][]): Card[] {
+  return ids.map(id => DECK.find(card => card.id === id)!)
+}
+
+function position(hand: Card[], board: Card[] = [], sizes = [7, 7, 7], played: Card[] = []): Match {
+  const seen = new Set([...hand, ...board, ...played])
+  const unknown = DECK.filter(card => !seen.has(card))
+  return {
+    ...startMatch(() => 0.5),
+    hands: [hand, ...sizes.map(size => unknown.splice(0, size))],
+    played: [...board, ...played],
+    field: board.length ? { player: 1, play: resolvePlay(board, null, false)! } : null,
+    turn: 0,
+  }
+}
+
+describe('CPU strategy', () => {
+  it('passes on a non-urgent reply that would break a pair or waste a joker', () => {
+    const match = position(cards('S-4', 'H-4', 'D-K', 'C-K', 'JOKER-1'), cards('C-9'))
+    expect(legalPlays(match.hands[0], match.field!.play, false)).not.toHaveLength(0)
+    expect(chooseCpuMove(match)).toEqual({ kind: 'pass' })
+  })
+
+  it('does not hold back when the player controlling the field is nearly out', () => {
+    const match = position(cards('S-4', 'H-4', 'D-K', 'C-K', 'JOKER-1'), cards('C-9'), [1, 7, 7])
+    expect(chooseCpuMove(match)).toMatchObject({ kind: 'play' })
+  })
+
+  it('leads with a weak sequence rather than spending a strong single', () => {
+    const match = position(cards('D-4', 'D-5', 'D-6', 'H-Q', 'C-J', 'S-2', 'JOKER-1', 'H-2', 'C-3'))
+    expect(chooseCpuMove(match)).toEqual({ kind: 'play', ids: ['D-4', 'D-5', 'D-6'] })
+  })
+
+  it('uses an eight cut to regain the lead and then finishes', () => {
+    const match = position(cards('S-7', 'H-7', 'S-8'), cards('C-5'))
+    const cut = chooseCpuMove(match)
+    expect(cut).toEqual({ kind: 'play', ids: ['S-8'] })
+    const after = takeTurn(match, 0, cut)
+    expect(after.turn).toBe(0)
+    expect(after.field).toBeNull()
+    const won = takeTurn(after, 0, chooseCpuMove(after))
+    expect(won.finish[0]).toBe(0)
+    expect(won.played).toEqual(cards('C-5', 'S-8', 'S-7', 'H-7'))
+  })
+
+  it('counts the previously played top cards to recognize a guaranteed lead', () => {
+    const hand = cards('S-A', 'S-3', 'H-3', 'JOKER-1')
+    const field = cards('C-K')
+    const counted = cards('S-2', 'H-2', 'D-2', 'C-2', 'JOKER-2')
+    expect(chooseCpuMove(position(hand, field, [7, 7, 7], counted))).toEqual({ kind: 'play', ids: ['S-A'] })
+  })
+
+  it('uses revolution to make a remaining weak hand stronger', () => {
+    const match = position(cards('S-5', 'H-5', 'D-5', 'C-5', 'S-3', 'H-4', 'D-6', 'C-7'))
+    const after = takeTurn(match, 0, chooseCpuMove(match))
+    expect(after.reversed).toBe(true)
+  })
+
+  it('requires the upper ranks to give their weakest cards even if it breaks a set', () => {
+    const hands = [
+      cards('S-3', 'H-3', 'D-3', 'C-7'), cards('S-4', 'H-4', 'D-6'),
+      cards('C-2', 'H-7'), cards('JOKER-1', 'S-A', 'C-9'),
+    ]
+    const { exchanges } = exchange(hands, [0, 1, 2, 3])
+    expect(exchanges[0]?.given).toEqual(cards('D-3', 'H-3'))
+    expect(exchanges[1]?.given).toEqual(cards('H-4'))
+  })
+
+  it('generates the same legal choices as exhaustive subsets in both rank orders', () => {
+    const hand = cards('S-3', 'S-4', 'S-5', 'S-6', 'H-3', 'D-3', 'C-3', 'H-5', 'D-5',
+      'JOKER-1', 'JOKER-2', 'S-7', 'S-8', 'S-Q')
+    const fields = [null, resolvePlay(cards('C-4', 'H-4'), null, false), resolvePlay(cards('D-3', 'D-4', 'D-5'), null, false)]
+    for (const reversed of [false, true]) {
+      for (const field of fields) {
+        const expected = []
+        for (let mask = 1; mask < (1 << hand.length); mask++) {
+          const play = resolvePlay(hand.filter((_, i) => (mask & (1 << i)) !== 0), field, reversed)
+          if (play) expected.push(play)
+        }
+        expect(legalPlays(hand, field, reversed)).toEqual(expected)
+      }
+    }
+  })
+})
