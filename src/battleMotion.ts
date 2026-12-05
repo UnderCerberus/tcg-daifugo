@@ -1,11 +1,15 @@
 import { renderCard } from './cards/renderCard'
 import type { Card } from './game/cards'
+import { battleCues, type BattleCue } from './battleCues'
 import type { BattleView } from './online/protocol'
 import './motion.css'
 
-/** Presentation only: never delays a turn or changes the battle state. */
+const snap = 'cubic-bezier(.16,1,.3,1)'
+const center = 'translate(-50%, -50%)'
+
+/** Presentation only. No turn timers, moves, network messages or focus changes. */
 export function createBattleMotion(root: HTMLElement) {
-  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
   let previous: BattleView | null = null
   let cleanups: (() => void)[] = []
 
@@ -13,32 +17,75 @@ export function createBattleMotion(root: HTMLElement) {
     for (const cleanup of cleanups) cleanup()
     cleanups = []
   }
-
-  reducedMotion.addEventListener('change', clear)
+  reduced.addEventListener('change', clear)
 
   function animate(element: HTMLElement, frames: Keyframe[], options: KeyframeAnimationOptions): void {
-    if (reducedMotion.matches) return
+    if (reduced.matches) return
     const animation = element.animate(frames, options)
     cleanups.push(() => animation.cancel())
   }
 
-  function removeLater(element: HTMLElement, delay: number): void {
+  function expire(element: HTMLElement, delay: number): void {
     const timer = window.setTimeout(() => element.remove(), delay)
     cleanups.push(() => { clearTimeout(timer); element.remove() })
   }
 
+  function decoration(parent: HTMLElement, className: string): HTMLDivElement {
+    const node = document.createElement('div')
+    node.className = className
+    node.setAttribute('aria-hidden', 'true')
+    parent.append(node)
+    cleanups.push(() => node.remove())
+    return node
+  }
+
+  function particles(parent: HTMLElement, count: number, spread = 130, delay = 0): void {
+    if (reduced.matches) return
+    const layer = decoration(parent, 'battle-particles')
+    for (let i = 0; i < count; i++) {
+      const shard = document.createElement('i')
+      const angle = i / count * Math.PI * 2
+      const distance = spread * (.55 + (i % 4) * .15)
+      shard.style.setProperty('--shard', String(i % 3))
+      layer.append(shard)
+      animate(shard, [
+        { opacity: 0, transform: 'translate(-50%, -50%) scale(0)' },
+        { opacity: 1, offset: .12 },
+        { opacity: 0, transform: `translate(calc(-50% + ${Math.cos(angle) * distance}px), calc(-50% + ${Math.sin(angle) * distance}px)) rotate(${i * 71}deg) scale(.2)` },
+      ], { duration: 620 + i % 3 * 100, delay, easing: 'cubic-bezier(.1,.6,.25,1)', fill: 'both' })
+    }
+    expire(layer, delay + 850)
+  }
+
+  function shake(target: HTMLElement, strength: number, delay = 0): void {
+    animate(target, [
+      { transform: 'translate(0)' }, { transform: `translate(${-strength}px, 2px)`, offset: .16 },
+      { transform: `translate(${strength}px, -2px)`, offset: .32 },
+      { transform: `translate(${-strength / 2}px, 1px)`, offset: .55 }, { transform: 'translate(0)' },
+    ], { duration: 260, delay, easing: 'ease-out' })
+  }
+
+  function impact(field: HTMLElement, strong: boolean, delay = 0): void {
+    if (reduced.matches) return
+    const ring = decoration(field, `battle-impact${strong ? ' battle-impact-strong' : ''}`)
+    animate(ring, [
+      { opacity: 0, transform: `${center} scale(.2)` },
+      { opacity: .9, offset: .12 },
+      { opacity: 0, transform: `${center} scale(1.5)` },
+    ], { duration: strong ? 640 : 420, delay, easing: snap, fill: 'both' })
+    shake(field, strong ? 5 : 2, delay)
+    particles(field, strong ? 22 : 10, strong ? 155 : 100, delay)
+    expire(ring, delay + 700)
+  }
+
   function echo(cards: readonly Card[], field: HTMLElement): { cards: HTMLElement[]; scale: number } {
     const slot = field.querySelector<HTMLElement>('.field-cards')!
-    const group = document.createElement('div')
-    group.className = 'field-cards battle-play-echo'
-    group.setAttribute('aria-hidden', 'true')
+    const group = decoration(field, 'field-cards battle-play-echo')
     group.style.inlineSize = `${slot.getBoundingClientRect().width}px`
     const elements = cards.map(card => renderCard(card))
     group.append(...elements)
-    field.append(group)
     const scale = Math.min(1, (field.clientHeight - 24) / group.offsetHeight)
     group.style.setProperty('--echo-scale', String(scale))
-    cleanups.push(() => group.remove())
     return { cards: elements, scale }
   }
 
@@ -47,86 +94,132 @@ export function createBattleMotion(root: HTMLElement) {
       const target = card.getBoundingClientRect()
       const x = (source.x + source.width / 2 - target.x - target.width / 2) / parentScale
       const y = (source.y + source.height / 2 - target.y - target.height / 2) / parentScale
-      const resting = getComputedStyle(card).transform
+      const rest = getComputedStyle(card).transform
       animate(card, [
-        { transform: `translate(${x}px, ${y}px) rotate(-12deg) scale(.18)`, opacity: 0 },
-        { opacity: 1, offset: .2 },
-        { transform: resting, opacity: 1 },
-      ], { duration: 360, delay: Math.min(index, 3) * 35, easing: 'cubic-bezier(.2,.75,.25,1)', fill: 'both' })
+        { transform: `translate(${x}px, ${y}px) rotate(-24deg) scale(.22)`, opacity: 0 },
+        { opacity: 1, offset: .08 },
+        { transform: 'translate(0, -12px) rotate(5deg) scale(1.13)', offset: .68 },
+        { transform: 'translate(0, 3px) rotate(-2deg) scale(.96)', offset: .82 },
+        { transform: rest, opacity: 1 },
+      ], { duration: 420, delay: Math.min(index, 3) * 28, easing: 'cubic-bezier(.18,.8,.3,1)', fill: 'both' })
     })
   }
 
-  function effect(field: HTMLElement, labels: string[], kind: string): void {
-    const badge = document.createElement('div')
-    badge.className = 'battle-effect'
-    badge.dataset.kind = kind
-    // The existing turn status announces the same event; this is visual only.
-    badge.setAttribute('aria-hidden', 'true')
+  function effect(field: HTMLElement, cues: BattleCue[]): void {
+    if (!cues.length) return
+    // Secondary effects stay visible together, never queue across another turn.
+    const primary = cues.find(cue => cue.kind === 'finish') ?? cues[0]
+    const stage = decoration(field, 'battle-effect')
+    stage.dataset.kind = primary.kind
+    const backdrop = document.createElement('span')
+    backdrop.className = 'battle-effect-rays'
     const mark = document.createElement('span')
     mark.className = 'battle-effect-mark'
-    const text = document.createElement('span')
-    text.className = 'battle-effect-text'
-    text.textContent = labels.join(' · ')
-    badge.append(mark, text)
-    field.append(badge)
-    animate(badge, [
-      { opacity: 0, transform: 'translate(-50%, -50%) scale(.8)' },
-      { opacity: 1, transform: 'translate(-50%, -50%) scale(1)', offset: .18 },
-      { opacity: 1, offset: .72 },
-      { opacity: 0, transform: 'translate(-50%, -60%) scale(1.05)' },
-    ], { duration: 950, easing: 'ease-out', fill: 'both' })
-    animate(mark, kind === 'lock' ? [
-      { opacity: 0, transform: 'translate(-50%, -50%) scale(1.5)' },
-      { opacity: .8, transform: 'translate(-50%, -50%) scale(1)', offset: .45 },
-      { opacity: 0, transform: 'translate(-50%, -50%) scale(1)' },
-    ] : [
-      { opacity: .8, transform: 'translate(-50%, -50%) scale(.5)' },
-      { opacity: 0, transform: 'translate(-50%, -50%) scale(1.65)' },
-    ], { duration: 780, easing: 'ease-out', fill: 'both' })
-    removeLater(badge, 1000)
+    mark.textContent = primary.mark
+    const title = document.createElement('strong')
+    title.className = 'battle-effect-text'
+    title.textContent = primary.title
+    const detail = document.createElement('span')
+    detail.className = 'battle-effect-detail'
+    detail.textContent = [primary.detail, ...cues.filter(cue => cue !== primary).map(cue => cue.title)].filter(Boolean).join(' · ')
+    stage.append(backdrop, mark, title, detail)
+    if (primary.kind === 'lock') {
+      for (let i = 0; i < 2; i++) {
+        const chain = document.createElement('span')
+        chain.className = 'battle-chain'
+        stage.prepend(chain)
+        animate(chain, [
+          { transform: `translateX(${i ? '' : '-'}110%) rotate(${i ? -14 : 14}deg)` },
+          { transform: `translateX(0) rotate(${i ? -14 : 14}deg)` },
+        ], { duration: 240, easing: snap, fill: 'both' })
+      }
+    }
+    animate(stage, [
+      { opacity: 0, transform: 'scale(1.5) rotate(-8deg)' },
+      { opacity: 1, transform: 'scale(.96) rotate(1deg)', offset: .16 },
+      { transform: 'scale(1) rotate(0)', opacity: 1, offset: .28 },
+      { opacity: 1, offset: .74 },
+      { opacity: 0, transform: 'scale(1.06) translateY(-8px)' },
+    ], { duration: 1000, easing: snap, fill: 'both' })
+    animate(mark, [
+      { transform: 'rotate(-25deg) scale(.6)', opacity: 0 },
+      { opacity: .2, offset: .25 },
+      { transform: 'rotate(12deg) scale(1.12)', opacity: .08 },
+    ], { duration: 1000, easing: snap, fill: 'both' })
+    impact(field, true, 120)
+    expire(stage, reduced.matches ? 650 : 1050)
   }
 
   function present(view: BattleView): void {
     const before = previous
     previous = view
     if (!before || before.round !== view.round) { clear(); return }
-    const locked = !before.lockedSuits && !!view.lockedSuits?.length
-    if (JSON.stringify(before.last) === JSON.stringify(view.last) && !locked) return
+    const cues = battleCues(before, view)
+    const actionChanged = JSON.stringify(before.last) !== JSON.stringify(view.last)
+    if (!actionChanged && !cues.length) return
     clear()
-    if (!view.last || root.dataset.screen !== 'battle') return
-
+    if (root.dataset.screen !== 'battle') return
     const field = root.querySelector<HTMLElement>('.field')!
-    const { player, kind, play, cleared } = view.last
-    const source = root.querySelector<HTMLElement>(player === view.you ? '.hand' : `.opponent[data-player="${player}"]`)
-    if (kind === 'play' && play) {
-      const temporary = !view.field ? echo(play.cards, field) : null
-      const cards = temporary?.cards ?? Array.from(field.querySelectorAll<HTMLElement>('.field-cards > .card'))
-      if (source && (player !== view.you || temporary)) fly(cards, source.getBoundingClientRect(), temporary?.scale)
-      if (temporary) {
-        const group = temporary.cards[0].parentElement!
-        animate(group, [{ opacity: 1 }, { opacity: 0 }], { delay: 490, duration: 220, fill: 'forwards' })
-        removeLater(group, 740)
+    if (actionChanged && view.last) {
+      const { player, kind, play, cleared } = view.last
+      const source = root.querySelector<HTMLElement>(player === view.you ? '.hand' : `.opponent[data-player="${player}"]`)
+      if (kind === 'play' && play) {
+        const temporary = !view.field ? echo(play.cards, field) : null
+        const cards = temporary?.cards ?? Array.from(field.querySelectorAll<HTMLElement>('.field-cards > .card'))
+        if (source) fly(cards, source.getBoundingClientRect(), temporary?.scale)
+        if (!cues.length) impact(field, false, 250)
+        if (temporary) {
+          const group = temporary.cards[0].parentElement!
+          animate(group, [{ opacity: 1 }, { opacity: 0 }], { delay: 430, duration: 180, fill: 'forwards' })
+          expire(group, 640)
+        }
+        if (source && player !== view.you) {
+          animate(source, [{ filter: 'brightness(1)', transform: 'scale(1)' },
+            { filter: 'brightness(1.7)', transform: 'scale(1.08)', offset: .3 },
+            { filter: 'brightness(1)', transform: 'scale(1)' }], { duration: 360, easing: snap })
+        }
+      } else if (cleared && before.field) {
+        const outgoing = echo(before.field.play.cards, field)
+        outgoing.cards.forEach((card, i) => animate(card, [
+          { opacity: 1, transform: 'scale(1)' },
+          { opacity: 0, transform: `translate(${(i % 2 ? 1 : -1) * 80}px, -80px) rotate(${(i % 2 ? 1 : -1) * 35}deg) scale(.25)` },
+        ], { duration: 420, easing: snap, fill: 'forwards' }))
+        expire(outgoing.cards[0].parentElement!, 460)
+      } else if (source) {
+        const stamp = decoration(source, 'battle-pass')
+        stamp.textContent = 'パス'
+        animate(stamp, [{ opacity: 0, transform: 'scale(1.4) rotate(-12deg)' },
+          { opacity: 1, transform: 'scale(1) rotate(-8deg)', offset: .2 },
+          { opacity: 0, offset: 1 }], { duration: 600, easing: snap, fill: 'both' })
+        expire(stamp, 620)
       }
-      if (source && player !== view.you) {
-        animate(source, [{ filter: 'brightness(1)' }, { filter: 'brightness(1.65)', offset: .3 }, { filter: 'brightness(1)' }], { duration: 420 })
-      }
-    } else if (cleared && before.field) {
-      const outgoing = echo(before.field.play.cards, field)
-      const group = outgoing.cards[0].parentElement!
-      animate(group, [{ opacity: .7 }, { opacity: 0 }], { duration: 360, fill: 'forwards' })
-      removeLater(group, 400)
     }
-
-    const labels: string[] = []
-    if (play?.revolution) labels.push(view.reversed ? '革命' : '革命返し')
-    if (play?.cuts) labels.push('8切り')
-    else if (cleared) labels.push('場流し')
-    if (locked) labels.push('しばり')
-    if (labels.length) effect(field, labels, play?.revolution ? 'revolution' : play?.cuts ? 'cut' : locked ? 'lock' : 'clear')
+    effect(field, cues)
+    if (before.turn !== view.turn && view.turn === view.you) {
+      const label = root.querySelector<HTMLElement>('#turn-label')!
+      animate(label, [{ opacity: .3, transform: 'translateX(-14px) scale(.94)' },
+        { opacity: 1, transform: 'translateX(0) scale(1.06)', offset: .6 },
+        { transform: 'scale(1)' }], { duration: 380, easing: snap })
+    }
   }
 
-  return {
-    present,
-    reset(): void { clear(); previous = null },
+  function results(view: BattleView): void {
+    const results = root.querySelector<HTMLElement>('#results')!
+    const place = view.finish.indexOf(view.you)
+    results.dataset.place = String(place + 1)
+    const hero = results.querySelector<HTMLElement>('.result-rank')!
+    animate(hero, [
+      { opacity: 0, transform: 'translateY(28px) scale(1.5) rotate(-8deg)' },
+      { opacity: 1, transform: 'translateY(0) scale(.94) rotate(1deg)', offset: .5 },
+      { opacity: 1, transform: 'scale(1) rotate(0)' },
+    ], { duration: 700, easing: snap, fill: 'both' })
+    results.querySelectorAll<HTMLElement>('.standings li').forEach((row, i) => {
+      animate(row, [{ opacity: 0, transform: 'translateX(28px)' }, { opacity: 1, transform: 'translateX(0)' }],
+        { duration: 440, delay: 260 + i * 90, easing: snap, fill: 'both' })
+    })
+    particles(results.querySelector<HTMLElement>('.result-hero')!, place < 2 ? 32 : 16, 190, 200)
+    shake(hero, place < 2 ? 3 : 5, 300)
   }
+
+  return { present, results, reset(): void { clear(); previous = null } }
 }

@@ -87,9 +87,10 @@ app.innerHTML = `
       </div>
     </section>
   </div>
-  <section id="results" class="results" hidden aria-labelledby="results-title">
-    <h2 id="results-title" tabindex="-1">ラウンド結果</h2>
-    <ol class="standings"></ol>
+    <section id="results" class="results" hidden aria-labelledby="results-title">
+      <h2 id="results-title" tabindex="-1">ラウンド結果</h2>
+      <div class="result-hero"><p class="result-rank"></p></div>
+      <ol class="standings"></ol>
     <button type="button" id="next-round">次のラウンドへ</button>
     <p id="round-wait" hidden>ホストが次のラウンドを始めるまでお待ちください。</p>
   </section>
@@ -245,6 +246,7 @@ function render(revealResults = false): void {
   renderExchange()
   if (results) {
     battleMotion.reset()
+    get('.result-rank').textContent = playerTitle(match.you, match.finish)
     get('.standings').replaceChildren(...match.finish.map(player => {
       const item = document.createElement('li')
       item.dataset.player = String(player)
@@ -254,7 +256,10 @@ function render(revealResults = false): void {
     }))
     get('#next-round').hidden = room !== null && !room.next
     get('#round-wait').hidden = !get('#next-round').hidden
-    if (changed) get('#results-title').focus()
+    if (changed) {
+      battleMotion.results(match)
+      get('#results-title').focus()
+    }
     return
   }
 
