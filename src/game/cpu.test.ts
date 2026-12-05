@@ -21,6 +21,92 @@ function position(hand: Card[], board: Card[] = [], sizes = [7, 7, 7], played: C
 }
 
 describe('CPU strategy', () => {
+  it('does not foul to finish a reply, but still plays a mandatory lead', () => {
+    expect(chooseCpuMove(position(cards('S-2'), cards('S-K')))).toEqual({ kind: 'pass' })
+    expect(chooseCpuMove(position(cards('S-2')))).toEqual({ kind: 'play', ids: ['S-2'] })
+  })
+
+  it('uses reversed strength during 11 back without fouling on its strongest rank', () => {
+    const match = position(cards('H-3', 'C-4', 'S-K'), cards('D-J'))
+    expect(chooseCpuMove({ ...match, reversed: true, elevenBack: true })).toEqual({ kind: 'play', ids: ['C-4'] })
+  })
+
+  it('keeps spade three against unseen jokers and uses it to beat a locked joker', () => {
+    const hand = cards('S-3', 'C-4', 'H-A')
+    expect(chooseCpuMove(position(hand))).toEqual({ kind: 'play', ids: ['C-4'] })
+    const joker = position(hand, cards('JOKER-1'))
+    expect(chooseCpuMove({ ...joker, lockedSuits: ['H'] })).toEqual({ kind: 'play', ids: ['S-3'] })
+  })
+
+  it('uses a bomber rank to go out before considering unseen opposing ranks', () => {
+    const match = position(cards('D-5', 'H-5'))
+    expect(chooseCpuMove({ ...match, pendingChoice: { kind: 'queenBomber', player: 0, count: 1 } }))
+      .toEqual({ kind: 'queenBomber', ranks: ['5'] })
+  })
+
+  it('prioritizes the CPU going out even when an opponent cannot hold any of its required ranks', () => {
+    let match = position(cards('S-Q', 'H-Q', 'D-5', 'H-5', 'S-7'), [], [7, 7, 7],
+      cards('S-5', 'C-5', 'H-7', 'D-7', 'C-7'))
+    match = takeTurn(match, 0, { kind: 'play', ids: ['S-Q', 'H-Q'] })
+    const choice = chooseCpuMove(match)
+    expect(choice).toEqual({ kind: 'queenBomber', ranks: expect.arrayContaining(['5', '7']) })
+    expect(takeTurn(match, 0, choice).finish).toEqual([0])
+  })
+
+  it('prefers a live bomber target that cannot empty a short opposing hand by itself', () => {
+    const match = position(cards('S-Q', 'JOKER-1'), [], [2, 7, 7], cards('S-A', 'H-A', 'D-A'))
+    const pending = takeTurn(match, 0, { kind: 'play', ids: ['S-Q'] })
+    expect(chooseCpuMove(pending)).toEqual({ kind: 'queenBomber', ranks: ['A'] })
+  })
+
+  it('avoids a combination of bomber ranks that together could empty an opposing hand', () => {
+    const match = position(cards('S-Q', 'H-Q', 'JOKER-1'), [], [6, 7, 7], cards('S-K', 'H-K', 'D-K'))
+    const pending = takeTurn(match, 0, { kind: 'play', ids: ['S-Q', 'H-Q'] })
+    expect(chooseCpuMove(pending)).toEqual({ kind: 'queenBomber', ranks: ['K', '2'] })
+  })
+
+  it('skips ranks already bombed or fully played when resolving another bomber', () => {
+    const hand = cards('S-Q', 'H-Q', 'C-6', 'JOKER-2')
+    let match = position(hand, [], [7, 7, 7], cards('S-A', 'H-A', 'D-A', 'C-A'))
+    match = takeTurn(match, 0, { kind: 'play', ids: ['S-Q'] })
+    match = takeTurn(match, 0, { kind: 'queenBomber', ranks: ['2'] })
+    expect(match.bombedRanks).toEqual(['2'])
+    for (let i = 0; i < 3; i++) match = takeTurn(match, match.turn, { kind: 'pass' })
+    match = takeTurn(match, 0, { kind: 'play', ids: ['H-Q'] })
+    expect(chooseCpuMove(match)).toEqual({ kind: 'queenBomber', ranks: ['K'] })
+  })
+
+  it('uses 10 discard to remove a weak isolated card instead of a combo or control card', () => {
+    const match = position(cards('D-4', 'D-5', 'D-6', 'C-5', 'H-2', 'S-3'))
+    expect(chooseCpuMove({ ...match, pendingChoice: { kind: 'tenDiscard', player: 0, max: 1 } }))
+      .toEqual({ kind: 'tenDiscard', ids: ['C-5'] })
+  })
+
+  it('uses only as many 10 discards as improve the remaining hand, unless it can go out', () => {
+    const straight = cards('D-4', 'D-5', 'D-6')
+    const discard = (hand: Card[], max: number) =>
+      chooseCpuMove({ ...position(hand), pendingChoice: { kind: 'tenDiscard', player: 0, max } })
+    expect(discard(straight, 1)).toEqual({ kind: 'tenDiscard', ids: [] })
+    expect(discard([...straight, ...cards('C-7')], 2)).toEqual({ kind: 'tenDiscard', ids: ['C-7'] })
+    expect(discard(straight, 3)).toEqual({ kind: 'tenDiscard', ids: ['D-4', 'D-5', 'D-6'] })
+  })
+
+  it.each(['H-2', 'JOKER-1', 'S-8'] as const)(
+    'discards %s rather than keeping an illegal final play',
+    id => {
+      const match = position(cards('S-10', 'D-4', id))
+      const pending = takeTurn(match, 0, { kind: 'play', ids: ['S-10'] })
+      expect(chooseCpuMove(pending)).toEqual({ kind: 'tenDiscard', ids: [id] })
+    },
+  )
+
+  it('uses the persistent revolution order to plan a legal finish after 11 back clears', () => {
+    const match = position(cards('S-10', 'D-3', 'H-2'), cards('C-9'), [7, 7, 7], cards('C-J'))
+    const pending = takeTurn({ ...match, revolutionActive: true, elevenBack: true }, 0,
+      { kind: 'play', ids: ['S-10'] })
+    expect(chooseCpuMove(pending)).toEqual({ kind: 'tenDiscard', ids: ['D-3'] })
+  })
+
   it('passes when a suit lock forbids all replies', () => {
     const match = position(cards('H-5', 'C-A'), cards('S-4'))
     expect(chooseCpuMove({ ...match, lockedSuits: ['S'] })).toEqual({ kind: 'pass' })

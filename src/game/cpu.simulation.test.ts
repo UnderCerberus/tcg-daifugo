@@ -26,7 +26,7 @@ function seeded(seed: number): () => number {
 function simulate(initial: Match, hero = -1): readonly number[] {
   let match = initial
   for (let turns = 0; match.turn !== -1 && turns < 300; turns++) {
-    const move = match.turn === hero ? chooseCpuMove(match) : legacyMove(match)
+    const move = match.pendingChoice || match.turn === hero ? chooseCpuMove(match) : legacyMove(match)
     const next = takeTurn(match, match.turn, move)
     if (next === match) throw new Error('CPU made an illegal move')
     match = next

@@ -57,6 +57,24 @@ CPU対戦・オンライン対戦ともに、`BattleView.lockedSuits` は `reado
 
 手札が0枚になった席だけに「上がり」と確定した称号を表示し、自動的な最下位確定を上がりと誤表示しません。結果は自分の称号を大きく表示し、順位表を順に出します。全装飾は `aria-hidden` / `pointer-events: none` で、既存の読み上げ・選択・フォーカスを変更しません。通常時の動きは transform / opacity 中心で破片は最大32個。動きを減らす設定では破片・揺れ・拡大・カード移動・選択アニメーションを止め、効果名を650ms静止表示します。
 
+### クイーンボンバー・10捨て・スペ3返し
+
+CPU対戦・オンライン対戦ともに、`BattleView.pendingChoice` は `null`、`{ kind: 'queenBomber', player, count }` または `{ kind: 'tenDiscard', player, max }` です。全員が同じ選択待ち情報を受け取り、`turn === player` の間、本人だけが選択できます。クイーンボンバーは `{ kind: 'queenBomber', ranks }`（`count` 個の異なるランク、3〜2）、10捨ては `{ kind: 'tenDiscard', ids }`（自分の札IDを0〜`max` 個）を送信します。オンラインではホストが手番・内容・リビジョンを検証します。本人が退出したらCPUが選びます。
+
+- クイーンボンバーは全員の手札から指定ランクをすべて捨て、同時に手札がなくなった場合は発動者から席順で上がります。10捨ての対象は自分の手札のみです。実際のQ・10だけを数え、ジョーカーによる代用は含めません。両方を含む階段はQから解決し、発動者が上がった時点で残りの選択を省略します。革命・しばり・8切りは出した札に従って適用し、次の手番は選択解決後に決めます。
+- スペ3返しは単体ジョーカーに対する単体の♠3で、自動で場を流します。革命やしばりに関係なく有効です。♠3を出した席（上がった場合は次の席）が先手になります。
+- `BattleView.lastEffect` は `null`、`{ kind: 'queenBomber', player, ranks, discardedCounts }`、`{ kind: 'tenDiscard', player, discardedCounts }` または `{ kind: 'spade3Return', player }`。捨てた札のIDは配信せず、`discardedCounts` は席番号順の枚数のみです。解決時に更新され、次の通常の出札・パスまたは配札で `null` に戻ります（もう一つ効果があればその解決結果で上書き）。演出は前後の `lastEffect` の変化を使い、スペ3返しで出た札は既存の `last.play.cards` から取得できます。
+- `#bomber-ranks` は選択者にだけ表示されるランク選択欄です。10捨ては既存の手札と `#play`・`#pass` を使います。
+
+### 都落ち・反則上がり・11バック・階段革命
+
+- `BattleView.penalties` は `readonly { player: number; kind: 'miyakoOchi' | 'foulFinish' }[]`。追加された項目を検知すると演出できます。対象者は手番から外れ、都落ちで残った手札は他の席に公開しません。次の配札で空になります。`finish` は対戦中は正規の上がり順、終了時はペナルティ込みの確定順位です。
+- 前回の大富豪は他の席が先に正規に上がると都落ちします。最後の出札に2（その手を出す直前に強さが逆転していた場合は3）、ジョーカー、8切り（このアプリでは階段でも発動）、または単体の♠3がある場合は反則上がりです。反則は発生順に下位から埋め、都落ちはその上に置きます。10捨て・クイーンボンバーで捨てた札は出札ではないため反則の対象外です。
+- `BattleView.revolutionActive` はラウンド中持続する革命、`elevenBack` は場が流れるまで続く11バックです。`reversed` は両者を合成した実際の強さの向きです。実際のJを含む手で11バックを有効にし、同じ場でJが再度出てもそのままです。`last.play.elevenBack` でJを出した手を識別できます。
+- 4枚以上の階段でも革命を起こし、既存の `last.play.revolution` が `true` になります。`last.play.kind === 'sequence'` で階段革命を区別できます。
+
+参照：[日本大富豪連盟](https://daifugojapan.com/rules)・[Trumpedia](https://trumpedia.net/articles/daifugo-local-rules/)。
+
 ## カード絵
 
 カードIDは `S-3`〜`C-2` と `JOKER-1` / `JOKER-2`。スートは `S`（♠）・`H`（♥）・`D`（♦）・`C`（♣）、ジョーカーのデータ上のスートは `null`、DOMの `data-suit` は `joker` です。ランクは `3`–`10`、`J`、`Q`、`K`、`A`、`2`、`JOKER`。

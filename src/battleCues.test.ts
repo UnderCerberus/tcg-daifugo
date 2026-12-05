@@ -22,8 +22,9 @@ describe('battle presentation cues', () => {
   it('distinguishes revolution from revolution return and retains a simultaneous cut', () => {
     const view = initial()
     const last = { player: 1, kind: 'play' as const, play: play('S-8', 'H-8', 'D-8', 'C-8'), cleared: true }
-    expect(kinds(view, { ...view, last, reversed: true })).toEqual(['revolution', 'cut'])
-    expect(kinds({ ...view, reversed: true }, { ...view, last })).toEqual(['return', 'cut'])
+    expect(kinds(view, { ...view, last, revolutionActive: true, elevenBack: true })).toEqual(['revolution', 'cut'])
+    expect(kinds({ ...view, revolutionActive: true, elevenBack: true },
+      { ...view, last, elevenBack: true, reversed: true })).toEqual(['return', 'cut'])
   })
 
   it('announces the establishment of a lock once, even if last is unchanged', () => {
@@ -49,5 +50,12 @@ describe('battle presentation cues', () => {
     expect(battleCues(view, after)[1].detail).toBe('CPU 1 · 大富豪')
     const ended = { ...after, counts: [3, 0, 0, 0], finish: [1, 2, 3, 0] }
     expect(battleCues(after, ended).map(cue => cue.detail)).toEqual(['CPU 2 · 富豪', 'CPU 3 · 貧民'])
+  })
+
+  it('does not announce a foul finish as a regular finish on the final standings snapshot', () => {
+    const view = initial()
+    const after: BattleView = { ...view, counts: [3, 0, 0, 0], finish: [1, 2, 0, 3],
+      penalties: [{ player: 3, kind: 'foulFinish' }] }
+    expect(battleCues(view, after).map(cue => cue.detail)).toEqual(['CPU 1 · 大富豪', 'CPU 2 · 富豪'])
   })
 })

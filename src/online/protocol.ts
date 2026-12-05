@@ -1,14 +1,15 @@
-import { DECK, type Card, type CardExchange } from '../game/cards'
+import { DECK, RANKS, type Card, type CardExchange, type Rank } from '../game/cards'
 import { takeTurn, type Match, type Move } from '../game/match'
 
 export const ROOM_CODE = /^[0-9a-f]{12}$/
 export const ROOM_SIZE = 4
 export const NICKNAME_LIMIT = 20
-export const peerId = (code: string): string => `tcg-daifugo-v1-${code}`
+export const peerId = (code: string): string => `tcg-daifugo-v2-${code}`
 
 export type Seat = { name: string; cpu: boolean }
 
-export type BattleView = Pick<Match, 'round' | 'turn' | 'field' | 'lockedSuits' | 'passed' | 'reversed' | 'finish' | 'previousFinish' | 'last'> & {
+export type BattleView = Pick<Match, 'round' | 'turn' | 'field' | 'lockedSuits' | 'passed' | 'reversed' |
+  'finish' | 'penalties' | 'previousFinish' | 'last' | 'pendingChoice' | 'lastEffect' | 'revolutionActive' | 'elevenBack'> & {
   you: number
   hand: readonly Card[]
   exchange: CardExchange | null
@@ -28,6 +29,7 @@ export type HostMessage =
 const ids = new Set<string>(DECK.map(card => card.id))
 const record = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 const validId = (value: unknown): value is Card['id'] => typeof value === 'string' && ids.has(value)
+const validRank = (value: unknown): value is Rank => RANKS.some(rank => rank === value)
 
 export const nickname = (value: string): string => value.trim().slice(0, NICKNAME_LIMIT)
 
@@ -40,6 +42,14 @@ export function parseGuestMessage(value: unknown): GuestMessage | null {
   const { revision, move } = value
   if (value.type !== 'move' || typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision < 0 || !record(move)) return null
   if (move.kind === 'pass') return { type: 'move', revision, move: { kind: 'pass' } }
+  if (move.kind === 'queenBomber' && Array.isArray(move.ranks) && move.ranks.length >= 1 && move.ranks.length <= 4 &&
+      move.ranks.every(validRank) && new Set(move.ranks).size === move.ranks.length) {
+    return { type: 'move', revision, move: { kind: 'queenBomber', ranks: move.ranks } }
+  }
+  if (move.kind === 'tenDiscard' && Array.isArray(move.ids) && move.ids.length <= 4 &&
+      move.ids.every(validId) && new Set(move.ids).size === move.ids.length) {
+    return { type: 'move', revision, move: { kind: 'tenDiscard', ids: move.ids } }
+  }
   if (move.kind !== 'play' || !Array.isArray(move.ids) || !move.ids.length || move.ids.length > 14 ||
       !move.ids.every(validId) || new Set(move.ids).size !== move.ids.length) return null
   return { type: 'move', revision, move: { kind: 'play', ids: move.ids } }
@@ -49,7 +59,8 @@ export function battleView(match: Match, you: number, seats: readonly Seat[]): B
   return {
     you, seats, hand: match.hands[you], counts: match.hands.map(hand => hand.length),
     round: match.round, turn: match.turn, field: match.field, passed: match.passed, reversed: match.reversed,
-    lockedSuits: match.lockedSuits,
+    lockedSuits: match.lockedSuits, pendingChoice: match.pendingChoice, lastEffect: match.lastEffect,
+    revolutionActive: match.revolutionActive, elevenBack: match.elevenBack, penalties: match.penalties,
     finish: match.finish, previousFinish: match.previousFinish, last: match.last, exchange: match.exchanges[you] ?? null,
   }
 }

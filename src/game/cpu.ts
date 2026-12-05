@@ -1,10 +1,95 @@
 import { DECK, RANKS, SUITS, strength, type Card, type Suit } from './cards'
 import type { Match, Move } from './match'
-import { legalPlays, suitLockAfter, type Play } from './rules'
+import { isFoulFinish, isSingleJoker, isSpade3Return, legalPlays, suitLockAfter, type Play } from './rules'
 
 const eight = RANKS.indexOf('8')
 const top = RANKS.length - 1
 const power = (value: number, reversed: boolean): number => reversed && value <= top ? top - value : value
+
+function hasUnseenJoker(hand: readonly Card[], played: readonly Card[]): boolean {
+  const known = new Set([...hand, ...played].filter(card => card.suit === null).map(card => card.id))
+  return known.size < 2
+}
+
+function chooseEffect(match: Match, choice: NonNullable<Match['pendingChoice']>): Move {
+  const hand = match.hands[choice.player]
+  const keepSpade3 = hasUnseenJoker(hand, match.played)
+  if (choice.kind === 'queenBomber') {
+    const { count } = choice
+    const known = new Set([...hand, ...match.played].map(card => card.id))
+    const own = hand.flatMap(card => card.rank === 'JOKER' ? [] : [card.rank])
+    const goesOut = own.length === hand.length && new Set(own).size <= count
+    const smallestOpponent = Math.min(...match.hands.flatMap((cards, seat) =>
+      seat !== choice.player && cards.length && !match.penalties.some(penalty => penalty.player === seat) ?
+        [cards.length] : []))
+    const targets = RANKS.map((rank, i) => {
+      const held = own.filter(value => value === rank).length
+      const unseen = match.bombedRanks.includes(rank) ? 0 :
+        DECK.filter(card => card.rank === rank && !known.has(card.id)).length
+      const weight = 1 + power(i, match.reversed) / 12
+      const counter = keepSpade3 && rank === '3' && hand.some(card => card.id === 'S-3')
+      return { rank, held, unseen,
+        score: (unseen - held * 1.5) * weight - (counter ? 5 : 0) }
+    })
+    let bestRanks: typeof RANKS[number][] = []
+    let bestLive = -1
+    let bestRisk = Infinity
+    let bestScore = -Infinity
+    const ranks: typeof bestRanks = []
+    function select(start: number, live: number, unseen: number, score: number): void {
+      if (ranks.length === count) {
+        const risk = !goesOut && unseen >= smallestOpponent ? unseen : 0
+        if (live > bestLive || (live === bestLive && (risk < bestRisk ||
+            (risk === bestRisk && score > bestScore)))) {
+          bestRanks = [...ranks]
+          bestLive = live
+          bestRisk = risk
+          bestScore = score
+        }
+        return
+      }
+      for (let i = start; i < targets.length; i++) {
+        const target = targets[i]
+        if (goesOut && target.held) continue
+        ranks.push(target.rank)
+        select(i + 1, live + Number(target.unseen > 0), unseen + target.unseen, score + target.score)
+        ranks.pop()
+      }
+    }
+    if (goesOut) ranks.push(...new Set(own))
+    select(0, 0, 0, 0)
+    return { kind: 'queenBomber', ranks: bestRanks }
+  }
+
+  const count = Math.min(hand.length, choice.max)
+  if (count === hand.length) return { kind: 'tenDiscard', ids: hand.map(card => card.id) }
+  const plan = handPlan(hand, match.reversed)
+  const legalFinishes = new Set(plan.plays.flatMap(({ play, mask }) =>
+    isFoulFinish(play, match.revolutionActive) ? [] : [mask]))
+  let bestMask = 0
+  let bestCost = Infinity
+  let bestFinishes = false
+  function choose(start: number, remaining: number, mask: number, lostPower: number): void {
+    if (!remaining) {
+      const rest = plan.full ^ mask
+      const finishes = legalFinishes.has(rest)
+      const cost = plan.cost(rest, match.reversed) + lostPower
+      if ((finishes && !bestFinishes) || (finishes === bestFinishes && cost < bestCost)) {
+        bestCost = cost
+        bestMask = mask
+        bestFinishes = finishes
+      }
+      return
+    }
+    for (let i = start; i <= hand.length - remaining; i++) {
+      const rank = strength(hand[i])
+      const control = hand[i].rank === 'JOKER' ? 16 : rank === eight ? 10 : keepSpade3 && hand[i].id === 'S-3' ? 8 : 0
+      choose(i + 1, remaining - 1, mask | (1 << i), lostPower + power(rank, match.reversed) + control)
+    }
+  }
+  for (let discarded = 0; discarded <= count; discarded++) choose(0, discarded, 0, 0)
+  return { kind: 'tenDiscard', ids: hand.filter((_, i) => (bestMask & (1 << i)) !== 0).map(card => card.id) }
+}
 
 function handPlan(hand: readonly Card[], reversed: boolean) {
   const bits = new Map(hand.map((card, i) => [card.id, 1 << i]))
@@ -50,6 +135,7 @@ function possibleReplies(hand: readonly Card[], played: readonly Card[]) {
   return function canBeat(play: Play, reversed: boolean, maxSize: number, lockedSuits: readonly Suit[] | null = null): boolean {
     const size = play.cards.length
     if (size > maxSize) return false
+    if (isSingleJoker(play)) return !known.has('S-3')
     const stronger = (rank: number) => power(rank, reversed) > power(play.value, reversed)
     if (play.kind === 'group') {
       return (jokers >= size && stronger(RANKS.length)) ||
@@ -69,20 +155,23 @@ function possibleReplies(hand: readonly Card[], played: readonly Card[]) {
 }
 
 export function chooseCpuMove(match: Match): Move {
-  const { turn, reversed, field, lockedSuits } = match
+  if (match.pendingChoice) return chooseEffect(match, match.pendingChoice)
+  const { turn, reversed, revolutionActive, elevenBack, field, lockedSuits } = match
   const hand = match.hands[turn] ?? []
   const options = legalPlays(hand, field?.play ?? null, reversed, lockedSuits)
   const move = (play: Play): Move => ({ kind: 'play', ids: play.cards.map(card => card.id) })
-  const finish = options.find(play => play.cards.length === hand.length)
+  const finish = options.find(play => play.cards.length === hand.length && !isFoulFinish(play, reversed))
   if (finish) return move(finish)
   if (!options.length) return { kind: 'pass' }
 
   const plan = handPlan(hand, reversed)
   const canBeat = possibleReplies(hand, match.played)
-  const sizes = match.hands.map((cards, seat) => seat === turn ? 0 : cards.length)
+  const sizes = match.hands.map((cards, seat) =>
+    seat === turn || match.penalties.some(penalty => penalty.player === seat) ? 0 : cards.length)
   const maxSize = Math.max(...sizes)
   const eligibleSize = Math.max(...sizes.map((size, seat) => match.passed.includes(seat) ? 0 : size))
   const endangered = sizes.some(size => size > 0 && size <= 3)
+  const keepSpade3 = hasUnseenJoker(hand, match.played)
   const memo = new Map<number, boolean>()
 
   function canFinishFromLead(mask: number, reversed: boolean): boolean {
@@ -92,9 +181,9 @@ export function chooseCpuMove(match: Match): Move {
     if (cached !== undefined) return cached
     const result = plan.plays.some(({ play, mask: part }) => {
       if ((mask & part) !== part) return false
-      if (mask === part) return true
+      if (mask === part) return !isFoulFinish(play, reversed)
       const nextOrder = reversed !== play.revolution
-      return (play.cuts || !canBeat(play, nextOrder, maxSize)) && canFinishFromLead(mask ^ part, nextOrder)
+      return (play.cuts || !canBeat(play, nextOrder !== play.elevenBack, maxSize)) && canFinishFromLead(mask ^ part, nextOrder)
     })
     memo.set(key, result)
     return result
@@ -106,10 +195,16 @@ export function chooseCpuMove(match: Match): Move {
   for (const play of options) {
     const size = play.cards.length
     const rest = plan.full ^ plan.maskOf(play.cards)
-    const nextOrder = reversed !== play.revolution
+    const nextLeadOrder = revolutionActive !== play.revolution
+    const nextOrder = nextLeadOrder !== (elevenBack || play.elevenBack)
     const nextLock = suitLockAfter(field?.play ?? null, play, lockedSuits)
-    const control = play.cuts || !canBeat(play, nextOrder, eligibleSize, nextLock)
-    if (control && hand.length - size <= 7 && canFinishFromLead(rest, nextOrder)) return move(play)
+    const returned = isSpade3Return(play.cards, field?.play ?? null)
+    const control = play.cuts || returned || !canBeat(play, nextOrder, eligibleSize, nextLock)
+    if (!rest) {
+      if (!field && !best) best = play
+      continue
+    }
+    if (control && hand.length - size <= 7 && canFinishFromLead(rest, nextLeadOrder)) return move(play)
 
     const jokers = play.cards.filter(card => card.suit === null).length
     const rankPower = power(play.value, reversed)
@@ -117,6 +212,10 @@ export function chooseCpuMove(match: Match): Move {
     score -= jokers * (size === 1 ? 9 : 12)
     if (size === 1 && rankPower === top) score -= 6
     if (size === 1 && play.cuts) score -= 6
+    if (hand.length - size === 1 &&
+        plan.plays.some(({ play: remaining, mask }) => mask === rest && isFoulFinish(remaining, nextLeadOrder))) score -= 18
+    if (returned) score += 10
+    else if (keepSpade3 && play.cards.some(card => card.id === 'S-3')) score -= 5
     if (field && control) score += endangered ? 13 : 5
     if (field && endangered) score += 7 + rankPower * 0.35
     if (play.revolution) {

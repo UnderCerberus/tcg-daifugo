@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
+import { DECK } from '../game/cards'
+import * as game from '../game/match'
 import { createRoom, joinRoom } from './room'
 
 const { peers, Connection, Peer: MockPeer } = vi.hoisted(() => {
@@ -28,6 +30,38 @@ const { peers, Connection, Peer: MockPeer } = vi.hoisted(() => {
 vi.mock('peerjs', () => ({ default: MockPeer }))
 
 describe('online room lifecycle', () => {
+  it('lets the replacement CPU resolve a disconnected guest’s pending choice', () => {
+    vi.useFakeTimers()
+    const initial = {
+      ...game.startMatch(() => 0.5),
+      turn: 1,
+      hands: [['H-3'], ['S-10', 'H-A'], ['H-5'], ['S-6']].map(ids => DECK.filter(card => ids.includes(card.id))),
+    }
+    const start = vi.spyOn(game, 'startMatch').mockReturnValue(initial)
+    const update = vi.fn()
+    const room = createRoom('123456789abc', 'Host', { update, closed: vi.fn() })
+    try {
+      const host = peers.at(-1)!
+      host.emit('open')
+      const guest = new Connection()
+      host.emit('connection', guest)
+      guest.emit('data', { type: 'join', name: 'Guest' })
+      room.start!()
+      const { revision } = guest.send.mock.lastCall![0]
+      guest.emit('data', { type: 'move', revision, move: { kind: 'play', ids: ['S-10'] } })
+      expect(update.mock.lastCall?.[0].battle.pendingChoice).toEqual({ kind: 'tenDiscard', player: 1, max: 1 })
+      guest.emit('close')
+      vi.advanceTimersByTime(650)
+      expect(update.mock.lastCall?.[0].battle).toMatchObject({
+        pendingChoice: null, finish: [1], lastEffect: { kind: 'tenDiscard', player: 1, discardedCounts: [0, 1, 0, 0] },
+      })
+    } finally {
+      room.close()
+      start.mockRestore()
+      vi.useRealTimers()
+    }
+  })
+
   it('isolates a late join and its connection errors from seated players', () => {
     const update = vi.fn()
     const closed = vi.fn()
