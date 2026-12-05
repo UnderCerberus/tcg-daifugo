@@ -4,6 +4,7 @@ import { chooseCpuMove, FOUR_PLAYER_TITLES, nextRound, PLAYER_NAMES, startMatch,
 import { resolvePlay } from './game/rules'
 import { battleView, nickname, NICKNAME_LIMIT, ROOM_CODE, type BattleView, type RoomView } from './online/protocol'
 import { createRoom, joinRoom, type Room } from './online/room'
+import { createBattleMotion } from './battleMotion'
 import './theme.css'
 import './rooms.css'
 
@@ -99,6 +100,7 @@ get('.title-cards').append(...([
   { id: 'C-Q', suit: 'C', rank: 'Q' },
 ] satisfies Card[]).map(card => renderCard(card)))
 const hand = get('.hand')
+const battleMotion = createBattleMotion(app)
 const playButton = get<HTMLButtonElement>('#play')
 const passButton = get<HTMLButtonElement>('#pass')
 const selected = new Set<Card['id']>()
@@ -192,6 +194,7 @@ function render(): void {
   get('#round-label').textContent = `第 ${match.round} ラウンド`
   renderExchange()
   if (finished) {
+    battleMotion.reset()
     get('.standings').replaceChildren(...match.finish.map(player => {
       const item = document.createElement('li')
       item.dataset.player = String(player)
@@ -227,15 +230,19 @@ function render(): void {
   const field = get('.field-cards')
   get('#mode').textContent = match.reversed ? '革命中' : '通常'
   get('#mode').dataset.reversed = String(match.reversed)
-  field.replaceChildren()
-  field.scrollLeft = 0
-  if (match.field) {
-    field.append(...match.field.play.cards.map(card => renderCard(card)))
-  } else {
-    const empty = document.createElement('p')
-    empty.className = 'field-empty'
-    empty.textContent = '場にカードはありません'
-    field.append(empty)
+  const fieldIds = match.field?.play.cards.map(card => card.id).join(' ') ?? ''
+  if (field.dataset.cards !== fieldIds) {
+    field.dataset.cards = fieldIds
+    field.replaceChildren()
+    field.scrollLeft = 0
+    if (match.field) {
+      field.append(...match.field.play.cards.map(card => renderCard(card)))
+    } else {
+      const empty = document.createElement('p')
+      empty.className = 'field-empty'
+      empty.textContent = '場にカードはありません'
+      field.append(empty)
+    }
   }
 
   get('#turn-label').textContent = `${playerName(match.turn)}の番`
@@ -265,6 +272,7 @@ function render(): void {
   }
   hand.querySelectorAll<HTMLButtonElement>('.card').forEach(button => { button.disabled = match.turn !== match.you || pending })
   updateActions()
+  battleMotion.present(match)
 }
 
 function advanceLocal(): void {
@@ -330,6 +338,7 @@ function updateRoom(view: RoomView, notice: string): void {
 }
 
 function returnToTitle(notice = ''): void {
+  battleMotion.reset()
   clearTimeout(cpuTimer)
   localMatch = null
   room?.close()
@@ -339,6 +348,7 @@ function returnToTitle(notice = ''): void {
   hand.replaceChildren()
   delete hand.dataset.cards
   get('.field-cards').replaceChildren()
+  delete get('.field-cards').dataset.cards
   get('#room-form').querySelectorAll('button').forEach(button => { button.disabled = false })
   get('#join-room').hidden = !inviteCode
   get('#invited').hidden = !inviteCode

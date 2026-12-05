@@ -29,6 +29,10 @@ Vite + TypeScript + DOM API。React等のUIフレームワーク・専用バッ�
 
 CPU対戦とオンライン対戦の両方で、`BattleView.exchange` は `{ partner: number; given: readonly Card[]; received: readonly Card[] } | null` です。`partner` は交換相手の席番号（`seats[partner]`）、`given` は自分が渡した札、`received` は自分が受け取った札です。初回ラウンドや交換なしの場合は `null` です。他の席の交換内容は含みません。CPUが先手で動いた後も、現在のラウンド中は同じ内容を参照できます。
 
+## 対戦モーション
+
+`src/battleMotion.ts` / `src/motion.css` が `BattleView.last` の新しいアクションだけを演出します。相手の出札はその席から場へ移動。8切りでは即座に場が空になるため、出した札を短時間だけ視覚用の `.battle-play-echo[aria-hidden]` に表示します。革命・革命返し・8切り・場流しは `.battle-effect[aria-hidden]` で表示し、読み上げは既存のターン通知を使います。初期スナップショットや同じ状態の再描画では再生せず、次のアクション・ラウンド・タイトル遷移で古い演出を片付けます。操作やCPUのタイミングは変えません。`prefers-reduced-motion` では移動・拡大をせず、効果名を短く静止表示します。
+
 ## カード絵
 
 カードIDは `S-3`〜`C-2` と `JOKER-1` / `JOKER-2`。スートは `S`（♠）・`H`（♥）・`D`（♦）・`C`（♣）、ジョーカーのデータ上のスートは `null`、DOMの `data-suit` は `joker` です。ランクは `3`–`10`、`J`、`Q`、`K`、`A`、`2`、`JOKER`。

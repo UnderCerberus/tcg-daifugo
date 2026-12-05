@@ -1,0 +1,53 @@
+.battle-play-echo {
+  position: absolute;
+  z-index: 3;
+  inset: 50% auto auto 50%;
+  margin: 0;
+  pointer-events: none;
+  transform: translate(-50%, -50%) scale(var(--echo-scale, 1));
+}
+.battle-effect {
+  position: absolute;
+  z-index: 5;
+  inset: 50% auto auto 50%;
+  display: grid;
+  place-items: center;
+  inline-size: 100%;
+  block-size: 100%;
+  max-inline-size: 100%;
+  overflow: clip;
+  pointer-events: none;
+  color: var(--text);
+  text-align: center;
+  transform: translate(-50%, -50%);
+}
+.battle-effect-text {
+  position: relative;
+  display: block;
+  padding: 10px 15px;
+  background: #111312e8;
+  font: 500 clamp(26px, 7vw, 38px)/1.2 var(--serif);
+  letter-spacing: .1em;
+  text-shadow: 0 2px 14px #000;
+}
+.battle-effect-mark {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  inline-size: 180px;
+  aspect-ratio: 1;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  opacity: .35;
+  transform: translate(-50%, -50%);
+}
+.battle-effect[data-kind="cut"] { color: var(--accent); }
+.battle-effect[data-kind="cut"] .battle-effect-mark {
+  inline-size: min(270px, 70vw);
+  aspect-ratio: auto;
+  block-size: 1px;
+  border: 0;
+  border-top: 1px solid currentColor;
+  border-radius: 0;
+}
+.battle-effect[data-kind="clear"] .battle-effect-text { font-size: 24px; color: var(--muted); }
+.battle-effect[data-kind="clear"] .battle-effect-mark { border-style: dashed; }
