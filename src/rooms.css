@@ -1,0 +1,112 @@
+/* Title and lobby only. Keep the battle theme and its layout independent. */
+#app:is([data-screen="title"], [data-screen="lobby"]) {
+  max-inline-size: 468px;
+}
+
+#app:is([data-screen="title"], [data-screen="lobby"]) .room-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+#app[data-screen="title"] .game-header {
+  justify-content: center;
+  margin: 28px 0 0;
+}
+#app[data-screen="title"] h1 { font-size: 42px; letter-spacing: .16em; }
+#app[data-screen="title"] .brand-mark { font-size: 20px; }
+#title { flex: 1; justify-content: center; }
+.title-cards {
+  position: relative;
+  flex: 0 0 226px;
+  inline-size: 100%;
+  margin: 12px 0 22px;
+  pointer-events: none;
+}
+.title-cards .card {
+  --card-width: 116px;
+  --card-height: 174px;
+  position: absolute;
+  inset: 28px auto auto 50%;
+  box-shadow: 0 12px 24px #0007;
+}
+.title-cards .card:nth-child(1) { transform: translateX(calc(-50% - 72px)) rotate(-16deg); }
+.title-cards .card:nth-child(2) { z-index: 1; transform: translate(-50%, -15px); }
+.title-cards .card:nth-child(3) { transform: translateX(calc(-50% + 72px)) rotate(16deg); }
+
+#title button, #lobby button { padding-inline: 18px; }
+#cpu-match { display: flex; align-items: center; justify-content: space-between; }
+#cpu-match span { font-size: 22px; font-weight: 400; }
+#room-form { gap: 0; margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--line); }
+#room-form h2 { margin-bottom: 20px; font-family: var(--serif); font-size: 21px; font-weight: 400; }
+#room-form label, #invite-controls label { margin-bottom: 8px; font-size: 12px; }
+#title input, #lobby input {
+  min-block-size: 50px;
+  padding: 12px;
+  border-color: #ffffff42;
+  background: transparent;
+  font-size: 16px; /* Prevent iPhone's focus zoom. */
+}
+#room-form .room-actions { flex-direction: column; gap: 12px; margin-top: 12px; }
+#invited:not([hidden]) { margin: -8px 0 20px; color: var(--accent); font-size: 13px; }
+#join-room { order: -1; border-color: var(--text); background: var(--text); color: var(--accent-ink); font-weight: 600; }
+#room-form:has(#join-room:not([hidden])) #create-room { min-block-size: 44px; border-color: transparent; color: var(--muted); }
+
+#app[data-screen="lobby"] .game-header { margin-bottom: 32px; }
+#lobby { flex: 1; }
+#lobby-title { margin-bottom: 24px; font-family: var(--serif); font-size: 30px; font-weight: 400; letter-spacing: .05em; }
+.lobby-seats { padding: 0; margin: 0; list-style: none; }
+.lobby-seats li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 14px;
+  min-block-size: 76px;
+  margin: 0;
+  padding-block: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.lobby-seats li:first-child { border-top: 1px solid var(--line); }
+.lobby-seats li::before {
+  inline-size: 44px;
+  block-size: 44px;
+  border-radius: 50%;
+  background: var(--panel) url('/cards/rank-A.webp') center 18% / cover;
+  content: "";
+}
+.lobby-seats [data-player="1"]::before { background-image: url('/cards/rank-9.webp'); }
+.lobby-seats [data-player="2"]::before { background-image: url('/cards/rank-8.webp'); }
+.lobby-seats [data-player="3"]::before { background-image: url('/cards/rank-Q.webp'); }
+.lobby-seats [data-cpu="true"]::before { opacity: .4; filter: grayscale(1); }
+.seat-name { font-size: 15px; line-height: 1.5; }
+.seat-detail { color: var(--muted); font-size: 11px; white-space: nowrap; }
+#lobby .seat-note { margin-block: 12px 28px; font-size: 12px; }
+#invite-controls { gap: 0; margin-bottom: 24px; }
+#invite-link { text-overflow: ellipsis; }
+#invite-controls .room-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-top: 10px; }
+#invite-controls button { min-block-size: 48px; padding-inline: 8px; font-size: 13px; }
+#start-room { inline-size: 100%; margin-top: auto; }
+#lobby-wait { margin-top: auto; padding-block: 18px; text-align: center; line-height: 1.8; }
+#app[data-screen="lobby"] #leave-match { min-block-size: 48px; border-color: transparent; color: var(--muted); font-size: 13px; }
+#app:is([data-screen="title"], [data-screen="lobby"]) .rules { margin-top: 16px; }
+#app:is([data-screen="title"], [data-screen="lobby"]) .room-notice { padding: 12px 0; line-height: 1.7; }
+#title button:not(:disabled):active, #lobby button:not(:disabled):active { transform: translateY(1px); }
+
+@media (max-height: 740px) {
+  #app[data-screen="title"] .game-header { margin-top: 12px; }
+  #app[data-screen="title"] h1 { font-size: 34px; }
+  .title-cards { flex-basis: 174px; margin-block: 8px 18px; }
+  .title-cards .card { --card-width: 94px; --card-height: 141px; inset-block-start: 24px; }
+  .title-cards .card:nth-child(1) { transform: translateX(calc(-50% - 62px)) rotate(-16deg); }
+  .title-cards .card:nth-child(3) { transform: translateX(calc(-50% + 62px)) rotate(16deg); }
+  #room-form { margin-top: 20px; padding-top: 18px; }
+  #room-form h2 { margin-bottom: 16px; }
+  #app[data-screen="lobby"] .game-header { margin-bottom: 20px; }
+  #lobby-title { margin-bottom: 18px; }
+  .lobby-seats li { min-block-size: 64px; padding-block: 9px; }
+  #lobby .seat-note { margin-bottom: 22px; }
+}
