@@ -16,6 +16,7 @@ Vite + TypeScript + DOM API。React等のUIフレームワーク・専用バッ�
 | ロビー | `#app[data-screen="lobby"] #lobby.room-panel` | `#lobby-title`、`ol.lobby-seats > li[data-player][data-cpu]`。ホストのみ `#invite-controls`（`#invite-link`、`#share-invite`、`#copy-invite`）と `#start-room`、ゲストのみ `#lobby-wait` |
 | 対戦 | `#app[data-screen="battle"] #table.table` | `.opponents > .opponent[data-player][data-active="true"|"false"]`（自分以外の席 0〜3）。各子は `.opponent-name`、`.opponent-status`、`.opponent-count` |
 | 場 | `#table .field` | `.section-header > #field-title + #mode[data-reversed]`、`.field-cards > .card` または `.field-empty` |
+| 交換履歴 | `#table details#exchange` | `#exchange-summary`、`#exchange-given`、`#exchange-received`。本人の交換相手と渡した札・受け取った札を表示し、CPUが動いてもラウンド中は保持。新しい交換時は開き、手動で畳んだ状態はターン更新で変えません。 |
 | ターン | `#table .status[role="status"]` | `#turn-label`、`#event-label` |
 | 手札 | `#table .player` | `#player-title`、`#hand-count`、`.hand > button.card[aria-pressed]`、`#action-hint`、`.actions > #play + #pass` |
 | 結果 | `#app[data-screen="results"] #results.results` | `#results-title`、`ol.standings > li[data-player][data-self]`（`data-self="true"` が自分）、`#next-round`（ホスト・CPU対戦のみ）、`#round-wait`（ゲストのみ） |
@@ -45,4 +46,4 @@ Vite + TypeScript + DOM API。React等のUIフレームワーク・専用バッ�
 - カード: `--card-surface`、`--card-border`、`--card-width`、`--card-height`。
 - スート別: `--suit-spades`、`--suit-hearts`、`--suit-diamonds`、`--suit-clubs`、`--suit-joker`。カード内では `--suit-color` に割り当てます。
 
-手札は7列（幅360px以下は6列）の折り返しグリッドで、重ねずに全体を表示します。場に多数のカードが並ぶ場合は横スクロールです。変更時は選択状態、操作不可状態、画面端のセーフエリアが見えることをiPhone向けの幅で確認してください。
+手札は7列（幅360px以下は6列）の折り返しグリッドで、重ねずに全体を表示します。場は4枚以上なら1段に最大4枚が収まる幅へ縮め、5枚目以降は折り返します。横スワイプは不要です。変更時は選択状態、操作不可状態、画面端のセーフエリアが見えることをiPhone向けの幅で確認してください。

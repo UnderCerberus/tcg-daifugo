@@ -72,6 +72,21 @@ h2 { font-size: 12px; font-weight: 500; }
 .opponent-status:empty { display: none; }
 .opponent-status:not(:empty) { position: absolute; inset-block-start: 23px; padding: 2px 5px; background: var(--page); color: var(--accent); font-size: 9px; }
 
+.exchange { border-bottom: 1px solid var(--line); }
+.exchange summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-block-size: 44px; padding-block: 8px; color: var(--accent); font-size: 12px; overflow-wrap: anywhere; list-style: none; cursor: pointer; }
+.exchange summary::-webkit-details-marker { display: none; }
+.exchange summary::after { flex: 0 0 auto; content: "+"; font-size: 19px; font-weight: 300; }
+.exchange[open] summary::after { content: "−"; }
+.exchange-body { display: grid; gap: 8px; padding-bottom: 12px; }
+.exchange-line { display: flex; align-items: baseline; gap: 12px; }
+.exchange-line > span:first-child { flex: 0 0 6em; color: var(--muted); font-size: 11px; }
+.exchanged-cards { display: flex; flex-wrap: wrap; gap: 10px; }
+.exchange-card { font: 600 17px/1.2 var(--serif); color: var(--suit-spades); }
+.exchange-card[data-suit="H"] { color: var(--suit-hearts); }
+.exchange-card[data-suit="D"] { color: var(--suit-diamonds); }
+.exchange-card[data-suit="C"] { color: var(--suit-clubs); }
+.exchange-card[data-suit="joker"] { color: var(--suit-joker); font-size: 13px; }
+
 .field { position: relative; display: flex; flex: 1; flex-direction: column; justify-content: center; min-block-size: 240px; padding: 24px 0; }
 .field::before {
   position: absolute;
@@ -88,7 +103,10 @@ h2 { font-size: 12px; font-weight: 500; }
 #field-title { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
 .mode[data-reversed="false"] { visibility: hidden; }
 .mode[data-reversed="true"] { color: var(--accent); padding: 3px 9px; border: 1px solid #d2b98550; letter-spacing: .15em; }
-.field-cards { position: relative; display: flex; align-items: center; justify-content: safe center; gap: 7px; min-block-size: 164px; padding: 7px 4px; overflow-x: auto; scrollbar-width: thin; }
+.field-cards { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 7px; min-block-size: 164px; padding: 7px 4px; }
+.field-cards:has(.card:nth-child(4)) > .card { --card-width: min(100px, calc((100% - 21px) / 4)); --card-height: auto; aspect-ratio: 2 / 3; }
+.field-cards:has(.card:nth-child(4)) .card-corner { font-size: 24px; }
+.field-cards:has(.card:nth-child(4)) .card-title { font-size: 9px; }
 .field-cards .card:only-child { transform: rotate(-4deg); }
 .field-empty { margin: auto; color: var(--muted); font-family: var(--serif); font-size: 12px; letter-spacing: .08em; }
 .status { display: grid; align-content: center; gap: 5px; min-block-size: 53px; padding-block: 12px; border-top: 1px solid var(--line); }
