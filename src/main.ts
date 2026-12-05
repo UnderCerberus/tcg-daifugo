@@ -30,7 +30,7 @@ app.innerHTML = `
   </section>
   <section id="lobby" class="room-panel" hidden aria-labelledby="lobby-title">
     <h2 id="lobby-title" tabindex="-1">対戦ロビー</h2>
-    <ol class="lobby-seats"></ol>
+    <ol class="lobby-seats" role="list" aria-label="参加者"></ol>
     <p class="seat-note">空席にはCPUが参加します</p>
     <div id="invite-controls" hidden>
       <label for="invite-link">招待リンク</label>
