@@ -111,8 +111,22 @@
 .battle-effect[data-kind='clear'] .battle-effect-text { font-size: clamp(34px, 11vw, 54px); }
 .battle-effect[data-kind='finish'] { --effect: #ffe296; }
 .battle-effect[data-kind='finish'] .battle-effect-text { font-size: clamp(48px, 17vw, 78px); }
+.battle-effect[data-kind='bomber'] { --effect: #ff799d; }
+.battle-effect[data-kind='bomber'] .battle-effect-text { font-size: clamp(24px, 8.7vw, 48px); }
+.battle-effect[data-kind='discard'] { --effect: #9edca5; }
+.battle-effect[data-kind='counter'], .battle-effect[data-kind='back'] { --effect: #72dded; }
+.battle-effect[data-kind='fall'], .battle-effect[data-kind='foul'] { --effect: #ff776f; }
+.battle-effect[data-kind='foul'] .battle-effect-text { border-block: 3px solid currentColor; }
+.battle-bomb-wave { position: absolute; z-index: -1; inline-size: 200px; aspect-ratio: 1; background: currentColor; clip-path: polygon(50% 0, 61% 25%, 85% 15%, 75% 39%, 100% 50%, 75% 61%, 85% 85%, 61% 75%, 50% 100%, 39% 75%, 15% 85%, 25% 61%, 0 50%, 25% 39%, 15% 15%, 39% 25%); }
+.battle-discard-count { position: absolute; z-index: 8; inset: 15% auto auto 45%; color: #ffa48e; font: 900 34px/1 var(--serif); text-shadow: 0 2px 0 #111, 0 0 16px #e8504160; pointer-events: none; }
+#mode[data-special='true'] { visibility: visible; color: var(--accent); padding: 3px 9px; border: 1px solid #d2b98550; letter-spacing: .1em; }
+.field > .section-header:has(#suit-lock:not([hidden])) #mode[data-special='true'] { display: block; }
+#bomber-ranks { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-block: 8px 12px; }
+#bomber-ranks label { display: flex; align-items: center; gap: 8px; color: var(--accent); font-size: 12px; }
+#bomber-ranks select { min-block-size: 44px; min-inline-size: 84px; border: 1px solid var(--accent); border-radius: 4px; padding: 8px 12px; background: var(--panel); color: var(--text); font-size: 16px; }
 .battle-pass { position: absolute; z-index: 4; inset: 18% 8% auto; padding: 2px 6px; color: #ddd5c5; background: #111e; border: 2px solid currentColor; font: 800 15px var(--serif); pointer-events: none; }
 .opponent { position: relative; }
+.hand { position: relative; }
 .hand > .battle-pass { inset: 20% auto auto 45%; }
 #suit-lock { color: #f4d17c; letter-spacing: .1em; text-shadow: 0 0 10px #e6ae4550; }
 .field > .section-header:has(#suit-lock:not([hidden])) #mode[data-reversed='false'] { display: none; }
@@ -151,6 +165,7 @@
   .card[aria-pressed='true'], #play:not(:disabled) { animation: none; }
   .battle-effect { background: #111312ed; }
   .battle-effect-rays, .battle-effect-mark, .battle-chain, .battle-slash, .battle-effect::before, .battle-effect::after { display: none; }
+  .battle-bomb-wave { display: none; }
   .battle-effect-text { font-size: 30px !important; text-shadow: none; }
   .battle-effect-detail { font-size: 12px; }
 }
