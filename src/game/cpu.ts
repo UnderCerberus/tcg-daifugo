@@ -18,14 +18,20 @@ function chooseEffect(match: Match, choice: NonNullable<Match['pendingChoice']>)
     const known = new Set([...hand, ...match.played].map(card => card.id))
     const own = hand.flatMap(card => card.rank === 'JOKER' ? [] : [card.rank])
     const goesOut = own.length === hand.length && new Set(own).size <= choice.count
+    const smallestOpponent = Math.min(...match.hands.flatMap((cards, seat) =>
+      seat !== choice.player && cards.length && !match.penalties.some(penalty => penalty.player === seat) ?
+        [cards.length] : []))
     const ranked = RANKS.map((rank, i) => {
       const held = own.filter(value => value === rank).length
       const unseen = match.bombedRanks.includes(rank) ? 0 :
         DECK.filter(card => card.rank === rank && !known.has(card.id)).length
       const weight = 1 + power(i, match.reversed) / 12
       const counter = keepSpade3 && rank === '3' && hand.some(card => card.id === 'S-3')
-      return { rank, possible: unseen > 0, score: (unseen - held * 1.5) * weight + (goesOut && held ? 100 : 0) - (counter ? 5 : 0) }
-    }).sort((a, b) => Number(b.possible) - Number(a.possible) || b.score - a.score)
+      return { rank, required: goesOut && held > 0, possible: unseen > 0,
+        risk: !goesOut && unseen >= smallestOpponent ? unseen : 0,
+        score: (unseen - held * 1.5) * weight - (counter ? 5 : 0) }
+    }).sort((a, b) => Number(b.required) - Number(a.required) ||
+      Number(b.possible) - Number(a.possible) || a.risk - b.risk || b.score - a.score)
     return { kind: 'queenBomber', ranks: ranked.slice(0, choice.count).map(({ rank }) => rank) }
   }
 

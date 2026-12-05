@@ -44,6 +44,21 @@ describe('CPU strategy', () => {
       .toEqual({ kind: 'queenBomber', ranks: ['5'] })
   })
 
+  it('prioritizes the CPU going out even when an opponent cannot hold any of its required ranks', () => {
+    let match = position(cards('S-Q', 'H-Q', 'D-5', 'H-5', 'S-7'), [], [7, 7, 7],
+      cards('S-5', 'C-5', 'H-7', 'D-7', 'C-7'))
+    match = takeTurn(match, 0, { kind: 'play', ids: ['S-Q', 'H-Q'] })
+    const choice = chooseCpuMove(match)
+    expect(choice).toEqual({ kind: 'queenBomber', ranks: expect.arrayContaining(['5', '7']) })
+    expect(takeTurn(match, 0, choice).finish).toEqual([0])
+  })
+
+  it('prefers a live bomber target that cannot empty a short opposing hand by itself', () => {
+    const match = position(cards('S-Q', 'JOKER-1'), [], [2, 7, 7], cards('S-A', 'H-A', 'D-A'))
+    const pending = takeTurn(match, 0, { kind: 'play', ids: ['S-Q'] })
+    expect(chooseCpuMove(pending)).toEqual({ kind: 'queenBomber', ranks: ['A'] })
+  })
+
   it('skips ranks already bombed or fully played when resolving another bomber', () => {
     const hand = cards('S-Q', 'H-Q', 'C-6', 'JOKER-2')
     let match = position(hand, [], [7, 7, 7], cards('S-A', 'H-A', 'D-A', 'C-A'))
