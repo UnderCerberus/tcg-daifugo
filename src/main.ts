@@ -125,10 +125,21 @@ let cpuTimer: ReturnType<typeof setTimeout> | undefined
 let resultsTimer: ReturnType<typeof setTimeout> | undefined
 let room: Room | null = null
 let pending = false
-let updateUrl: string | null = null
+let updateVersion: string | null = null
+
+function refreshUpdateLink(): string | null {
+  if (!updateVersion) return null
+  const url = new URL(location.href)
+  url.searchParams.set('v', updateVersion)
+  get<HTMLAnchorElement>('#reload-app').href = url.href
+  return url.href
+}
 
 function applyUpdateIfIdle(): void {
-  if (updateUrl && app.dataset.screen === 'title' && !room) location.replace(updateUrl)
+  const url = refreshUpdateLink()
+  // If an edge still served the old HTML, never loop on the same version URL.
+  if (url && app.dataset.screen === 'title' && !room
+    && new URL(location.href).searchParams.get('v') !== updateVersion) location.replace(url)
 }
 
 function show(screen: 'title' | 'lobby' | 'battle' | 'results'): boolean {
@@ -141,6 +152,7 @@ function show(screen: 'title' | 'lobby' | 'battle' | 'results'): boolean {
   get('#round-label').hidden = screen === 'title' || screen === 'lobby'
   get('#leave-match').hidden = screen === 'title' && !room
   get('#leave-match').textContent = screen === 'title' ? 'キャンセル' : 'タイトルへ戻る'
+  refreshUpdateLink()
   return changed
 }
 
@@ -488,11 +500,7 @@ get('#next-round').addEventListener('click', () => {
 returnToTitle(incoming !== null && !inviteCode ? '招待リンクを確認してください。' : '')
 
 if (import.meta.env.PROD) watchForUpdates(__APP_VERSION__, version => {
-  const url = new URL(location.href)
-  url.searchParams.set('v', version)
-  updateUrl = url.href
-  get<HTMLAnchorElement>('#reload-app').href = updateUrl
+  updateVersion = version
   get('#app-update').hidden = false
-  // If an edge still served the old HTML, never loop on the same version URL.
-  if (new URL(location.href).searchParams.get('v') !== version) applyUpdateIfIdle()
+  applyUpdateIfIdle()
 })
