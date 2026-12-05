@@ -80,7 +80,8 @@ export function createRoom(code: string, name: string, events: RoomEvents): Room
     publish()
   })
   peer.on('error', error => {
-    if (error.type !== 'peer-unavailable') fail('部屋を維持できませんでした。もう一度お試しください。')
+    if (error.type === 'peer-unavailable' || error.type === 'webrtc') return
+    fail('部屋を維持できませんでした。もう一度お試しください。')
   })
   peer.on('disconnected', () => fail(disconnected))
   peer.on('connection', conn => {
