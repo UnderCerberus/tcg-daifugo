@@ -31,7 +31,7 @@ CPU対戦とオンライン対戦の両方で、`BattleView.exchange` は `{ par
 
 ## 対戦モーション
 
-`src/battleMotion.ts` / `src/motion.css` が `BattleView.last` の新しいアクションだけを演出します。相手の出札はその席から場へ移動。8切りでは即座に場が空になるため、出した札を短時間だけ視覚用の `.battle-play-echo[aria-hidden]` に表示します。革命・革命返し・8切り・場流しは `.battle-effect[aria-hidden]` で表示し、読み上げは既存のターン通知を使います。初期スナップショットや同じ状態の再描画では再生せず、次のアクション・ラウンド・タイトル遷移で古い演出を片付けます。操作やCPUのタイミングは変えません。`prefers-reduced-motion` では移動・拡大をせず、効果名を短く静止表示します。
+`src/battleMotion.ts` / `src/motion.css` が `BattleView.last` の新しいアクションだけを演出します。相手の出札はその席から場へ移動。8切りでは即座に場が空になるため、出した札を短時間だけ視覚用の `.battle-play-echo[aria-hidden]` に表示します。革命・革命返し・8切り・場流しは `.battle-effect[aria-hidden]` で表示し、読み上げは既存のターン通知を使います。初期スナップショットや同じ状態の再描画では再生せず、次のアクション・ラウンド・タイトル遷移で古い演出を片付けます。操作やCPUのタイミングは変えません。ラウンドを終えた出札は1秒間見せてから結果へ切り替えます。`prefers-reduced-motion` では移動・拡大をせず、効果名を短く静止表示します。
 
 ## カード絵
 

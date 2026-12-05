@@ -110,6 +110,7 @@ let inviteCode = incoming && ROOM_CODE.test(incoming) ? incoming : null
 let match: BattleView
 let localMatch: Match | null = null
 let cpuTimer: ReturnType<typeof setTimeout> | undefined
+let resultsTimer: ReturnType<typeof setTimeout> | undefined
 let room: Room | null = null
 let pending = false
 
@@ -184,16 +185,23 @@ function updateActions(): void {
   )
   playButton.disabled = !playable
   passButton.disabled = !canAct || !match.field
-  get('#action-hint').textContent = pending ? '送信中…' : !canAct ? '相手の番です' : !selected.size ? 'カードをタップして選択' :
+  get('#action-hint').textContent = match.turn === -1 ? 'ラウンド終了' : pending ? '送信中…' : !canAct ? '相手の番です' : !selected.size ? 'カードをタップして選択' :
     playable ? `${selected.size}枚選択中` : 'この組み合わせは出せません'
 }
 
 function render(): void {
   const finished = match.turn === -1
-  const changed = show(finished ? 'results' : 'battle')
+  // Keep the final action visible before revealing the standings. The round
+  // has already ended; no game or CPU timing is changed by this UI timer.
+  const results = finished && app.dataset.screen !== 'battle'
+  const changed = show(results ? 'results' : 'battle')
+  if (!finished) {
+    clearTimeout(resultsTimer)
+    resultsTimer = undefined
+  }
   get('#round-label').textContent = `第 ${match.round} ラウンド`
   renderExchange()
-  if (finished) {
+  if (results) {
     battleMotion.reset()
     get('.standings').replaceChildren(...match.finish.map(player => {
       const item = document.createElement('li')
@@ -245,7 +253,7 @@ function render(): void {
     }
   }
 
-  get('#turn-label').textContent = `${playerName(match.turn)}の番`
+  get('#turn-label').textContent = finished ? 'ラウンド終了' : `${playerName(match.turn)}の番`
   get('#event-label').textContent = turnEvent()
   get('#hand-count').textContent = `残り ${match.hand.length} 枚`
   const scroll = hand.scrollLeft
@@ -273,6 +281,13 @@ function render(): void {
   hand.querySelectorAll<HTMLButtonElement>('.card').forEach(button => { button.disabled = match.turn !== match.you || pending })
   updateActions()
   battleMotion.present(match)
+  if (finished && !resultsTimer) {
+    resultsTimer = setTimeout(() => {
+      resultsTimer = undefined
+      show('results')
+      render()
+    }, 1000)
+  }
 }
 
 function advanceLocal(): void {
@@ -338,6 +353,8 @@ function updateRoom(view: RoomView, notice: string): void {
 }
 
 function returnToTitle(notice = ''): void {
+  clearTimeout(resultsTimer)
+  resultsTimer = undefined
   battleMotion.reset()
   clearTimeout(cpuTimer)
   localMatch = null
