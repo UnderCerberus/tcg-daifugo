@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { startMatch, takeTurn } from '../game/match'
+import { deal } from '../game/cards'
+import { chooseCpuMove, nextRound, startMatch, takeTurn } from '../game/match'
 import { applyGuestMove, battleView, parseGuestMessage } from './protocol'
 
 describe('online battle protocol', () => {
@@ -12,6 +13,7 @@ describe('online battle protocol', () => {
       const view = battleView(match, you, seats)
       const wire = JSON.stringify(view)
       expect(view).not.toHaveProperty('hands')
+      expect(view.exchange).toBeNull()
       expect(view.hand).toEqual(ownHand)
       expect(view.counts).toEqual(match.hands.map(hand => hand.length))
       expect(view.field?.play.cards.map(card => card.id)).toEqual(['D-3'])
@@ -21,6 +23,48 @@ describe('online battle protocol', () => {
         }
       }
     }
+  })
+
+  it('serializes only the receiving seat’s exchange', () => {
+    const random = () => 0.5
+    const seats = ['Host', 'Guest', 'CPU 2', 'CPU 3'].map((name, i) => ({ name, cpu: i > 1 }))
+    const before = deal(random)
+    const match = nextRound({ ...startMatch(random), finish: [2, 0, 3, 1], turn: -1 }, random)
+    const expected = [
+      { partner: 3, given: before[0].slice(0, 1), received: before[3].slice(-1) },
+      { partner: 2, given: before[1].slice(-2), received: before[2].slice(0, 2) },
+      { partner: 1, given: before[2].slice(0, 2), received: before[1].slice(-2) },
+      { partner: 0, given: before[3].slice(-1), received: before[0].slice(0, 1) },
+    ]
+    for (const [you, ownExchange] of expected.entries()) {
+      const view = battleView(match, you, seats)
+      const wire = JSON.stringify(view)
+      expect(view.exchange).toEqual(ownExchange)
+      expect(view).not.toHaveProperty('exchanges')
+      for (const [seat, other] of expected.entries()) {
+        if (seat === you || seat === ownExchange.partner) continue
+        for (const card of [...other.given, ...other.received]) expect(wire).not.toContain(`"id":"${card.id}"`)
+      }
+    }
+  })
+
+  it('keeps the exchange after the CPU opens the round and replaces it at the next deal', () => {
+    const random = () => 0.5
+    const seats = ['You', 'CPU 1', 'CPU 2', 'CPU 3'].map((name, i) => ({ name, cpu: i > 0 }))
+    const match = nextRound({ ...startMatch(random), finish: [0, 1, 2, 3], turn: -1 }, random)
+    const before = battleView(match, 0, seats)
+    expect(before.exchange?.partner).toBe(3)
+    expect(match.turn).toBe(3)
+    const moved = takeTurn(match, match.turn, chooseCpuMove(match))
+    expect(moved.last?.player).toBe(3)
+    expect(battleView(moved, 0, seats).exchange).toEqual(before.exchange)
+
+    const next = nextRound({ ...moved, finish: [3, 1, 0, 2], turn: -1 }, random)
+    const after = battleView(next, 0, seats)
+    expect(after.round).toBe(3)
+    expect(after.exchange?.partner).toBe(1)
+    expect(after.exchange?.given).toHaveLength(1)
+    expect(after.exchange?.received).toHaveLength(1)
   })
 
   it('rejects malformed, duplicated, or unknown cards and normalizes join names', () => {
