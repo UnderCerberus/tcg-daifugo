@@ -236,6 +236,7 @@ function updateActions(selectionChanged = false): void {
   const canAct = match.turn === match.you && !pending
   const effect = match.pendingChoice
   const bomber = effect?.kind === 'queenBomber' && effect.player === match.you ? effect : null
+  const openingBomber = !!bomber && bomberRanks.hidden
   const bomberKey = bomber ? `${match.round}:${match.last?.play?.cards.map(card => card.id).join(',')}` : ''
   if (bomberRanks.dataset.play !== bomberKey) {
     for (const input of rankInputs) input.value = ''
@@ -264,6 +265,11 @@ function updateActions(selectionChanged = false): void {
     get('#action-hint').textContent = pending ? '送信中…' : !canAct ? `${playerName(effect.player)}が${name}を選択中` :
       effect.kind === 'queenBomber' ? `クイーンボンバー：異なるランクを${effect.count}つ選択` :
         `10捨て：手札から${effect.max}枚まで選択（${selected.size}枚選択中）`
+    if (canAct && !playButton.disabled && (selectionChanged || !previouslyPlayable)) playButton.focus({ preventScroll: true })
+    else if (canAct && openingBomber) rankInputs.find(input => !input.disabled)?.focus({ preventScroll: true })
+    else if (canAct && effect.kind === 'tenDiscard' && (!previouslyActionable || focused === playButton && playButton.disabled)) {
+      hand.querySelector<HTMLButtonElement>('.card:not(:disabled)')?.focus({ preventScroll: true })
+    }
     return
   }
   const selection = handSelection(choices, selected)
@@ -340,6 +346,7 @@ function render(revealResults = false): void {
   get('#mode').textContent = match.elevenBack ? (match.revolutionActive ? '革命中・11バック' : '11バック') :
     match.revolutionActive ? '革命中' : '通常'
   get('#mode').dataset.reversed = String(match.reversed)
+  get('#mode').dataset.special = String(match.revolutionActive || match.elevenBack)
   get('#suit-lock').hidden = !match.lockedSuits
   get('#suit-lock').textContent = match.lockedSuits ? `${match.lockedSuits.map(suit => suitSymbols[suit]).join('')}しばり` : ''
   const fieldIds = match.field?.play.cards.map(card => card.id).join(' ') ?? ''
