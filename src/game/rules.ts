@@ -1,4 +1,4 @@
-import { RANKS, SUITS, strength, type Card, type Suit } from './cards'
+import { RANKS, SUITS, strength, type Card, type Rank, type Suit } from './cards'
 import { DEFAULT_RULES, type RuleSettings } from './ruleSettings'
 
 export type Play = {
@@ -11,6 +11,12 @@ export type Play = {
 }
 
 const eight = RANKS.indexOf('8')
+
+export function countPlayedRank(play: Play, rank: Rank): number {
+  const value = RANKS.indexOf(rank)
+  if (play.kind === 'group') return play.value === value ? play.cards.length : 0
+  return Number(value >= play.value && value < play.value + play.cards.length)
+}
 
 export function classify(cards: readonly Card[], rules: RuleSettings = DEFAULT_RULES): Play[] {
   if (!cards.length || new Set(cards.map(card => card.id)).size !== cards.length) return []

@@ -176,19 +176,20 @@ describe('Daifugo rules', () => {
     expect(resolvePlay(cards('S-3'), pair, reversed)).toBeNull()
   })
 
-  it('pauses for exactly one distinct rank per real queen and finishes simultaneous outs in seat order', () => {
+  it('counts a substituted queen in the required distinct ranks and finishes simultaneous outs in seat order', () => {
     const initial = table(cards('S-9', 'C-9'), cards('H-Q', 'S-Q', 'JOKER-1', 'D-9', 'H-9'),
       cards('H-5', 'S-5'), cards('C-J'))
     const led = play({ ...initial, turn: 1 }, 'H-Q', 'S-Q', 'JOKER-1')
-    expect(led.pendingChoice).toEqual({ kind: 'queenBomber', player: 1, count: 2 })
+    expect(led.pendingChoice).toEqual({ kind: 'queenBomber', player: 1, count: 3 })
     expect(pass(led)).toBe(led)
-    expect(takeTurn(led, 2, { kind: 'queenBomber', ranks: ['9', '5'] })).toBe(led)
-    expect(takeTurn(led, 1, { kind: 'queenBomber', ranks: ['9', '9'] })).toBe(led)
-    const bombed = takeTurn(led, 1, { kind: 'queenBomber', ranks: ['9', '5'] })
+    expect(takeTurn(led, 2, { kind: 'queenBomber', ranks: ['9', '5', '2'] })).toBe(led)
+    expect(takeTurn(led, 1, { kind: 'queenBomber', ranks: ['9', '5'] })).toBe(led)
+    expect(takeTurn(led, 1, { kind: 'queenBomber', ranks: ['9', '9', '2'] })).toBe(led)
+    const bombed = takeTurn(led, 1, { kind: 'queenBomber', ranks: ['9', '5', '2'] })
     expect(bombed.finish).toEqual([1, 2, 0, 3])
     expect(bombed.turn).toBe(-1)
     expect(bombed.pendingChoice).toBeNull()
-    expect(bombed.lastEffect).toEqual({ kind: 'queenBomber', player: 1, ranks: ['9', '5'], discardedCounts: [2, 2, 2, 0] })
+    expect(bombed.lastEffect).toEqual({ kind: 'queenBomber', player: 1, ranks: ['9', '5', '2'], discardedCounts: [2, 2, 2, 0] })
   })
 
   it('preserves the field and suit lock through an optional 10 discard', () => {
@@ -221,12 +222,32 @@ describe('Daifugo rules', () => {
     expect(discarded.lastEffect).toEqual({ kind: 'tenDiscard', player: 0, discardedCounts: [1, 0, 0, 0] })
   })
 
-  it('skips choice prompts after going out and does not count a joker as a ten', () => {
+  it('counts a substituted ten and lets a CPU discard three cards immediately', () => {
+    const pending = play(table(cards('D-10', 'H-10', 'JOKER-1', 'C-3', 'C-5', 'C-6'),
+      cards('H-3'), cards('D-3'), cards('S-3')), 'D-10', 'H-10', 'JOKER-1')
+    expect(pending.pendingChoice).toEqual({ kind: 'tenDiscard', player: 0, max: 3 })
+    const move = chooseCpuMove(pending)
+    expect(move).toEqual({ kind: 'tenDiscard', ids: ['C-3', 'C-5', 'C-6'] })
+    expect(takeTurn(pending, 0, move).finish).toEqual([0])
+  })
+
+  it('counts joker substitutions at the resolved ten and queen positions of a sequence', () => {
+    const others = [cards('H-3'), cards('D-3'), cards('C-3')]
+    const initial = table(cards('S-9', 'S-J', 'S-K', 'JOKER-1', 'JOKER-2', 'C-7'), ...others)
+    const pending = play(initial, 'S-9', 'S-J', 'S-K', 'JOKER-1', 'JOKER-2')
+    expect(pending.pendingChoice).toEqual({ kind: 'queenBomber', player: 0, count: 1 })
+    const bombed = takeTurn(pending, 0, { kind: 'queenBomber', ranks: ['2'] })
+    expect(bombed.pendingChoice).toEqual({ kind: 'tenDiscard', player: 0, max: 1 })
+  })
+
+  it('skips choice prompts after going out or when jokers do not fill a ten or queen', () => {
     const others = [cards('H-3'), cards('D-3'), cards('C-3')]
     expect(play(table(cards('S-Q'), ...others), 'S-Q').pendingChoice).toBeNull()
     expect(play(table(cards('S-10'), ...others), 'S-10').pendingChoice).toBeNull()
-    const substituted = play(table(cards('S-8', 'S-9', 'S-J', 'JOKER-1', 'C-7'), ...others), 'S-8', 'S-9', 'S-J', 'JOKER-1')
-    expect(substituted.pendingChoice).toBeNull()
+    const withJokers = table(cards('S-4', 'S-5', 'JOKER-1', 'JOKER-2', 'C-7'), ...others)
+    expect(play(withJokers, 'JOKER-1').pendingChoice).toBeNull()
+    expect(play(withJokers, 'JOKER-1', 'JOKER-2').pendingChoice).toBeNull()
+    expect(play(withJokers, 'S-4', 'S-5', 'JOKER-1').pendingChoice).toBeNull()
   })
 
   it('locks consecutive matching singles, ignores intervening passes, and clears the lock with the field', () => {
