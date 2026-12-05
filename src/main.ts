@@ -182,7 +182,7 @@ function turnEvent(): string {
   return `${playerName(player)}：${events.join('・')}`
 }
 
-function updateActions(): void {
+function updateActions(selectionChanged = false): void {
   const previouslyActionable = hand.dataset.actionable === 'true'
   const previouslyPlayable = !playButton.disabled
   const focused = document.activeElement
@@ -200,7 +200,7 @@ function updateActions(): void {
       selection.remaining !== null ? `あと${selection.remaining}枚選択` : '選択した札を戻してください'
 
   const focusChoice = () => (hand.querySelector<HTMLButtonElement>('.card:not(:disabled)') ?? passButton).focus({ preventScroll: true })
-  if (playable && !previouslyPlayable) playButton.focus({ preventScroll: true })
+  if (playable && (selectionChanged || !previouslyPlayable)) playButton.focus({ preventScroll: true })
   else if (canAct && ((!previouslyActionable && (focused === document.body || get('#table').contains(focused) ||
       (focused instanceof HTMLElement && focused.closest('[hidden]')))) ||
       (focused === playButton && !playable))) focusChoice()
@@ -285,7 +285,7 @@ function render(revealResults = false): void {
           if (match.turn !== match.you || pending) return
           if (!selected.delete(card.id)) selected.add(card.id)
           button.setAttribute('aria-pressed', String(selected.has(card.id)))
-          updateActions()
+          updateActions(true)
         },
       })
       return button
