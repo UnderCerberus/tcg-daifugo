@@ -1,5 +1,5 @@
-import { deal, exchange, type Card, type CardExchange } from './cards'
-import { resolvePlay, type Play } from './rules'
+import { deal, exchange, type Card, type CardExchange, type Suit } from './cards'
+import { resolvePlay, suitLockAfter, type Play } from './rules'
 
 export { chooseCpuMove } from './cpu'
 
@@ -14,6 +14,7 @@ export type Match = {
   exchanges: readonly (CardExchange | null)[]
   turn: number
   field: { player: number; play: Play } | null
+  lockedSuits: readonly Suit[] | null
   passed: readonly number[]
   reversed: boolean
   finish: readonly number[]
@@ -24,7 +25,8 @@ export type Move = { kind: 'play'; ids: readonly Card['id'][] } | { kind: 'pass'
 
 function newRound(hands: Card[][], round: number, turn: number, previousFinish: readonly number[],
   exchanges: Match['exchanges'] = []): Match {
-  return { hands, played: [], exchanges, round, turn, previousFinish, field: null, passed: [], reversed: false, finish: [], last: null }
+  return { hands, played: [], exchanges, round, turn, previousFinish, field: null, lockedSuits: null,
+    passed: [], reversed: false, finish: [], last: null }
 }
 
 export function startMatch(random = Math.random): Match {
@@ -48,7 +50,7 @@ function nextActive(match: Match, after: number, excluded: readonly number[] = [
 
 export function takeTurn(match: Match, player: number, move: Move): Match {
   if (match.turn !== player || match.finish.length === match.hands.length) return match
-  const { field, passed, reversed, hands, finish } = match
+  const { field, lockedSuits, passed, reversed, hands, finish } = match
   if (move.kind === 'pass') {
     if (!field) return match
     const nowPassed = [...passed, player]
@@ -57,6 +59,7 @@ export function takeTurn(match: Match, player: number, move: Move): Match {
     return {
       ...match,
       field: cleared ? null : field,
+      lockedSuits: cleared ? null : lockedSuits,
       passed: cleared ? [] : nowPassed,
       turn: cleared ? nextActive(match, field.player - 1 + hands.length) : next,
       last: { player, kind: 'pass', cleared },
@@ -64,7 +67,7 @@ export function takeTurn(match: Match, player: number, move: Move): Match {
   }
   const cards = hands[player].filter(card => move.ids.includes(card.id))
   if (cards.length !== move.ids.length) return match
-  const play = resolvePlay(cards, field?.play ?? null, reversed)
+  const play = resolvePlay(cards, field?.play ?? null, reversed, lockedSuits)
   if (!play) return match
   const updatedHands = hands.map((hand, i) => i === player ? hand.filter(card => !cards.includes(card)) : hand)
   const updatedFinish = updatedHands[player].length ? [...finish] : [...finish, player]
@@ -79,6 +82,7 @@ export function takeTurn(match: Match, player: number, move: Move): Match {
   return {
     ...updated,
     field: cleared ? null : { player, play },
+    lockedSuits: cleared ? null : suitLockAfter(field?.play ?? null, play, lockedSuits),
     passed: cleared ? [] : passed,
     turn: updatedFinish.length === hands.length ? -1 :
       cleared ? (updatedHands[player].length ? player : nextActive(updated, player)) : follower,

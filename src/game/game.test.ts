@@ -15,6 +15,59 @@ const play = (match: Match, ...ids: Card['id'][]) => takeTurn(match, match.turn,
 const pass = (match: Match) => takeTurn(match, match.turn, { kind: 'pass' })
 
 describe('Daifugo rules', () => {
+  it('locks consecutive matching singles, ignores intervening passes, and clears the lock with the field', () => {
+    let match = table(cards('S-3', 'H-10'), cards('S-4', 'H-A'), cards('H-5', 'C-9'), cards('C-6', 'C-10'))
+    match = pass(play(match, 'S-3'))
+    expect(match.lockedSuits).toBeNull()
+    match = play(match, 'C-6')
+    expect(match.lockedSuits).toBeNull()
+    match = play(match, 'H-10')
+    expect(match.lockedSuits).toBeNull()
+
+    match = table(cards('S-3', 'H-10'), cards('C-4', 'C-9'), cards('S-4', 'H-A'), cards('H-5', 'C-10'))
+    match = play(pass(play(match, 'S-3')), 'S-4')
+    expect(match.lockedSuits).toEqual(['S'])
+    expect(play(match, 'H-5')).toBe(match)
+    match = pass(match)
+    expect(match.lockedSuits).toEqual(['S'])
+    match = pass(match)
+    expect(match.field).toBeNull()
+    expect(match.lockedSuits).toBeNull()
+    expect(play(match, 'H-A').last?.kind).toBe('play')
+  })
+
+  it('locks matching suit sets, lets jokers fill missing suits, and clears on an eight cut', () => {
+    let match = table(cards('S-3', 'H-3', 'D-10'), cards('H-4', 'JOKER-1', 'C-10'),
+      cards('S-5', 'D-5', 'S-8', 'H-8', 'H-10'), cards('S-7', 'JOKER-2', 'S-10'))
+    match = play(play(match, 'S-3', 'H-3'), 'H-4', 'JOKER-1')
+    expect(match.lockedSuits).toEqual(['S', 'H'])
+    expect(play(match, 'S-5', 'D-5')).toBe(match)
+    match = play(pass(match), 'S-7', 'JOKER-2')
+    expect(match.lockedSuits).toEqual(['S', 'H'])
+    match = pass(pass(match))
+    expect(match.lockedSuits).toBeNull()
+
+    match = table(cards('S-4', 'H-10'), cards('S-5', 'H-A'), cards('S-8', 'C-9'), cards('C-6', 'C-10'))
+    match = play(play(play(match, 'S-4'), 'S-5'), 'S-8')
+    expect(match.last?.play?.cuts).toBe(true)
+    expect(match.field).toBeNull()
+    expect(match.lockedSuits).toBeNull()
+  })
+
+  it('locks sequences by their common suit and rejects a stronger off-suit sequence', () => {
+    let match = table(cards('S-3', 'S-4', 'S-5', 'C-3'), cards('S-6', 'S-7', 'S-8', 'S-9', 'S-10', 'S-J', 'C-4'),
+      cards('H-Q', 'H-K', 'H-A', 'S-Q', 'S-K', 'JOKER-1', 'C-5'), cards('C-6'))
+    match = play(play(match, 'S-3', 'S-4', 'S-5'), 'S-9', 'S-10', 'S-J')
+    expect(match.lockedSuits).toEqual(['S'])
+    expect(play(match, 'H-Q', 'H-K', 'H-A')).toBe(match)
+    expect(play(match, 'S-Q', 'S-K', 'JOKER-1').last?.kind).toBe('play')
+  })
+
+  it('does not lock a pair if its jokers leave the matching suits ambiguous', () => {
+    const match = table(cards('S-3', 'JOKER-1', 'H-10'), cards('S-4', 'JOKER-2', 'H-J'), cards('C-5'), cards('C-6'))
+    expect(play(play(match, 'S-3', 'JOKER-1'), 'S-4', 'JOKER-2').lockedSuits).toBeNull()
+  })
+
   it('deals every card once to four players', () => {
     const hands = deal(() => 0.5)
     expect(hands.map(hand => hand.length)).toEqual([14, 14, 13, 13])
@@ -102,6 +155,7 @@ describe('Daifugo rules', () => {
     const renewed = nextRound(match, random)
     expect(renewed).toMatchObject({ round: 2, turn: match.finish[3], previousFinish: match.finish,
       finish: [], passed: [], field: null, reversed: false })
+    expect(renewed.lockedSuits).toBeNull()
     expect(renewed.hands).toEqual(exchange(deal(random), match.finish).hands)
   })
 })

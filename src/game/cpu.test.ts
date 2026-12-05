@@ -21,6 +21,17 @@ function position(hand: Card[], board: Card[] = [], sizes = [7, 7, 7], played: C
 }
 
 describe('CPU strategy', () => {
+  it('passes when a suit lock forbids all replies', () => {
+    const match = position(cards('H-5', 'C-A'), cards('S-4'))
+    expect(chooseCpuMove({ ...match, lockedSuits: ['S'] })).toEqual({ kind: 'pass' })
+  })
+
+  it('uses a matching suit to prevent replies when all stronger cards of that suit have been played', () => {
+    const match = position(cards('H-5', 'S-6', 'C-A'), cards('S-4'), [5, 5, 5],
+      cards('S-7', 'S-8', 'S-9', 'S-10', 'S-J', 'S-Q', 'S-K', 'S-A', 'S-2', 'JOKER-1', 'JOKER-2'))
+    expect(chooseCpuMove(match)).toEqual({ kind: 'play', ids: ['S-6'] })
+  })
+
   it('passes on a non-urgent reply that would break a pair or waste a joker', () => {
     const match = position(cards('S-4', 'H-4', 'D-K', 'C-K', 'JOKER-1'), cards('C-9'))
     expect(legalPlays(match.hands[0], match.field!.play, false)).not.toHaveLength(0)

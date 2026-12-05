@@ -5,7 +5,7 @@ import { legalPlays, type Play } from './rules'
 
 function legacyMove(match: Match): Move {
   const hand = match.hands[match.turn]
-  const options = legalPlays(hand, match.field?.play ?? null, match.reversed)
+  const options = legalPlays(hand, match.field?.play ?? null, match.reversed, match.lockedSuits)
   function score(play: Play): number {
     if (play.cards.length === hand.length) return 1000
     const jokers = play.cards.filter(card => card.suit === null).length

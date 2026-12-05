@@ -178,7 +178,7 @@ function turnEvent(): string {
 function updateActions(): void {
   const canAct = match.turn === match.you && !pending
   const playable = canAct && selected.size > 0 && resolvePlay(
-    match.hand.filter(card => selected.has(card.id)), match.field?.play ?? null, match.reversed,
+    match.hand.filter(card => selected.has(card.id)), match.field?.play ?? null, match.reversed, match.lockedSuits,
   )
   playButton.disabled = !playable
   passButton.disabled = !canAct || !match.field

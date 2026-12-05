@@ -1,9 +1,24 @@
 import { describe, expect, it } from 'vitest'
-import { deal } from '../game/cards'
+import { DECK, deal } from '../game/cards'
 import { chooseCpuMove, nextRound, startMatch, takeTurn } from '../game/match'
 import { applyGuestMove, battleView, parseGuestMessage } from './protocol'
 
 describe('online battle protocol', () => {
+  it('publishes the same suit lock to every viewer and rejects off-suit guest plays', () => {
+    const seats = ['Host', 'Guest 1', 'Guest 2', 'CPU'].map((name, i) => ({ name, cpu: i === 3 }))
+    const initial = {
+      ...startMatch(() => 0.5),
+      turn: 0,
+      hands: [['S-3', 'H-10'], ['S-4', 'H-J'], ['H-5'], ['S-6']].map(ids => DECK.filter(card => ids.includes(card.id))),
+    }
+    const lead = takeTurn(initial, 0, { kind: 'play', ids: ['S-3'] })
+    const locked = applyGuestMove(lead, 1, 1, { type: 'move', revision: 1, move: { kind: 'play', ids: ['S-4'] } })
+    expect(battleView(lead, 2, seats).lockedSuits).toBeNull()
+    for (const you of [0, 1, 2, 3]) expect(battleView(locked, you, seats).lockedSuits).toEqual(['S'])
+    expect(JSON.stringify(battleView(locked, 2, seats))).not.toContain('S-6')
+    expect(applyGuestMove(locked, 2, 2, { type: 'move', revision: 2, move: { kind: 'play', ids: ['H-5'] } })).toBe(locked)
+  })
+
   it('serializes only the recipient\'s hand and public information', () => {
     const fresh = startMatch(() => 0.5)
     const match = takeTurn(fresh, fresh.turn, { kind: 'play', ids: ['D-3'] })
