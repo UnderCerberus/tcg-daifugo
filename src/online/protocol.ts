@@ -1,14 +1,15 @@
 import { DECK, RANKS, type Card, type CardExchange, type Rank } from '../game/cards'
 import { takeTurn, type Match, type Move } from '../game/match'
+import type { RuleSettings } from '../game/ruleSettings'
 
 export const ROOM_CODE = /^[0-9a-f]{12}$/
 export const ROOM_SIZE = 4
 export const NICKNAME_LIMIT = 20
-export const peerId = (code: string): string => `tcg-daifugo-v2-${code}`
+export const peerId = (code: string): string => `tcg-daifugo-v3-${code}`
 
 export type Seat = { name: string; cpu: boolean }
 
-export type BattleView = Pick<Match, 'round' | 'turn' | 'field' | 'lockedSuits' | 'passed' | 'reversed' |
+export type BattleView = Pick<Match, 'rules' | 'round' | 'turn' | 'field' | 'lockedSuits' | 'passed' | 'reversed' |
   'finish' | 'penalties' | 'previousFinish' | 'last' | 'pendingChoice' | 'lastEffect' | 'revolutionActive' | 'elevenBack'> & {
   you: number
   hand: readonly Card[]
@@ -18,7 +19,7 @@ export type BattleView = Pick<Match, 'round' | 'turn' | 'field' | 'lockedSuits' 
 }
 
 export type RoomView =
-  | { kind: 'lobby'; you: number; seats: readonly Seat[] }
+  | { kind: 'lobby'; you: number; seats: readonly Seat[]; rules: RuleSettings }
   | { kind: 'battle'; battle: BattleView }
 
 export type GuestMessage = { type: 'join'; name: string } | { type: 'move'; revision: number; move: Move }
@@ -57,7 +58,7 @@ export function parseGuestMessage(value: unknown): GuestMessage | null {
 
 export function battleView(match: Match, you: number, seats: readonly Seat[]): BattleView {
   return {
-    you, seats, hand: match.hands[you], counts: match.hands.map(hand => hand.length),
+    you, seats, rules: match.rules, hand: match.hands[you], counts: match.hands.map(hand => hand.length),
     round: match.round, turn: match.turn, field: match.field, passed: match.passed, reversed: match.reversed,
     lockedSuits: match.lockedSuits, pendingChoice: match.pendingChoice, lastEffect: match.lastEffect,
     revolutionActive: match.revolutionActive, elevenBack: match.elevenBack, penalties: match.penalties,

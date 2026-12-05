@@ -1,4 +1,5 @@
 import { RANKS, SUITS, strength, type Card, type Suit } from './cards'
+import { DEFAULT_RULES, type RuleSettings } from './ruleSettings'
 
 export type Play = {
   kind: 'group' | 'sequence'
@@ -11,23 +12,24 @@ export type Play = {
 
 const eight = RANKS.indexOf('8')
 
-export function classify(cards: readonly Card[]): Play[] {
+export function classify(cards: readonly Card[], rules: RuleSettings = DEFAULT_RULES): Play[] {
   if (!cards.length || new Set(cards.map(card => card.id)).size !== cards.length) return []
   const natural = cards.filter(card => card.suit !== null)
   const ranks = natural.map(strength)
-  const elevenBack = natural.some(card => card.rank === 'J')
+  const elevenBack = rules.elevenBack && natural.some(card => card.rank === 'J')
   const plays: Play[] = []
   if (cards.length <= 4 && ranks.every(rank => rank === ranks[0])) {
     const value = ranks[0] ?? RANKS.length
-    plays.push({ kind: 'group', cards, value, cuts: value === eight, revolution: cards.length === 4, elevenBack })
+    plays.push({ kind: 'group', cards, value, cuts: rules.eightCut && value === eight,
+      revolution: rules.revolution && cards.length === 4, elevenBack })
   }
   if (cards.length >= 3 && natural.length > 0 &&
       natural.every(card => card.suit === natural[0].suit) && new Set(ranks).size === ranks.length) {
     for (let start = 0; start + cards.length <= RANKS.length; start++) {
       const end = start + cards.length - 1
       if (ranks.every(rank => rank >= start && rank <= end)) {
-        plays.push({ kind: 'sequence', cards, value: start, cuts: start <= eight && eight <= end,
-          revolution: cards.length >= 4, elevenBack })
+        plays.push({ kind: 'sequence', cards, value: start, cuts: rules.eightCut && start <= eight && eight <= end,
+          revolution: rules.sequenceRevolution && cards.length >= 4, elevenBack })
       }
     }
   }
@@ -41,7 +43,9 @@ function beats(play: Play, field: Play, reversed: boolean): boolean {
   return reversed ? play.value < field.value : play.value > field.value
 }
 
-export function suitLockAfter(field: Play | null, play: Play, lockedSuits: readonly Suit[] | null): readonly Suit[] | null {
+export function suitLockAfter(field: Play | null, play: Play, lockedSuits: readonly Suit[] | null,
+  rules: RuleSettings = DEFAULT_RULES): readonly Suit[] | null {
+  if (!rules.shibari) return null
   if (lockedSuits || !field) return lockedSuits
   const suits = new Set([...field.cards, ...play.cards].flatMap(card => card.suit === null ? [] : [card.suit]))
   const suitCount = play.kind === 'sequence' ? 1 : play.cards.length
@@ -52,20 +56,20 @@ export function isSingleJoker(play: Play | null): boolean {
   return play?.cards.length === 1 && play.cards[0].suit === null
 }
 
-export function isSpade3Return(cards: readonly Card[], field: Play | null): boolean {
-  return cards.length === 1 && cards[0].id === 'S-3' && isSingleJoker(field)
+export function isSpade3Return(cards: readonly Card[], field: Play | null, rules: RuleSettings = DEFAULT_RULES): boolean {
+  return rules.spade3Return && cards.length === 1 && cards[0].id === 'S-3' && isSingleJoker(field)
 }
 
-export function isFoulFinish(play: Play, reversed: boolean): boolean {
-  return play.cuts || (play.cards.length === 1 && play.cards[0].id === 'S-3') ||
-    play.cards.some(card => card.rank === 'JOKER' || card.rank === (reversed ? '3' : '2'))
+export function isFoulFinish(play: Play, reversed: boolean, rules: RuleSettings = DEFAULT_RULES): boolean {
+  return rules.foulFinish && (play.cuts || (play.cards.length === 1 && play.cards[0].id === 'S-3') ||
+    play.cards.some(card => card.rank === 'JOKER' || card.rank === (reversed ? '3' : '2')))
 }
 
 export function resolvePlay(cards: readonly Card[], field: Play | null, reversed: boolean,
-  lockedSuits: readonly Suit[] | null = null): Play | null {
-  if (isSpade3Return(cards, field)) return classify(cards)[0]
-  if (lockedSuits && cards.some(card => card.suit !== null && !lockedSuits.includes(card.suit))) return null
-  const options = classify(cards)
+  lockedSuits: readonly Suit[] | null = null, rules: RuleSettings = DEFAULT_RULES): Play | null {
+  if (isSpade3Return(cards, field, rules)) return classify(cards, rules)[0]
+  if (rules.shibari && lockedSuits && cards.some(card => card.suit !== null && !lockedSuits.includes(card.suit))) return null
+  const options = classify(cards, rules)
   if (!field) return options[0] ?? null
   return options
     .filter(play => beats(play, field, reversed))
@@ -73,7 +77,7 @@ export function resolvePlay(cards: readonly Card[], field: Play | null, reversed
 }
 
 export function legalPlays(hand: readonly Card[], field: Play | null, reversed: boolean,
-  lockedSuits: readonly Suit[] | null = null): Play[] {
+  lockedSuits: readonly Suit[] | null = null, rules: RuleSettings = DEFAULT_RULES): Play[] {
   const groups = RANKS.map(() => [] as number[])
   const rows = SUITS.map(() => RANKS.map(() => 0))
   const jokers: number[] = []
@@ -82,7 +86,7 @@ export function legalPlays(hand: readonly Card[], field: Play | null, reversed: 
   hand.forEach((card, i) => {
     const bit = 1 << i
     if (card.suit === null) jokers.push(bit)
-    else if (!lockedSuits || lockedSuits.includes(card.suit) || (card.id === 'S-3' && isSingleJoker(field))) {
+    else if (!rules.shibari || !lockedSuits || lockedSuits.includes(card.suit) || isSpade3Return([card], field, rules)) {
       const rank = strength(card)
       groups[rank].push(bit)
       rows[SUITS.indexOf(card.suit)][rank] = bit
@@ -116,7 +120,7 @@ export function legalPlays(hand: readonly Card[], field: Play | null, reversed: 
   const result: Play[] = []
   for (const mask of [...masks].sort((a, b) => a - b)) {
     const cards = hand.filter((_, i) => (mask & (1 << i)) !== 0)
-    const play = resolvePlay(cards, field, reversed, lockedSuits)
+    const play = resolvePlay(cards, field, reversed, lockedSuits, rules)
     if (play) result.push(play)
   }
   return result

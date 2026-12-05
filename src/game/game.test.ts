@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DECK, deal, exchange, type Card } from './cards'
 import { chooseCpuMove, nextRound, startMatch, takeTurn, type Match } from './match'
+import { DEFAULT_RULES, RULE_KEYS, readRuleSettings } from './ruleSettings'
 import { resolvePlay } from './rules'
 
 function cards(...ids: Card['id'][]): Card[] {
@@ -13,11 +14,98 @@ function table(...hands: Card[][]): Match {
 
 const play = (match: Match, ...ids: Card['id'][]) => takeTurn(match, match.turn, { kind: 'play', ids })
 const pass = (match: Match) => takeTurn(match, match.turn, { kind: 'pass' })
+const withFouls = (match: Match): Match => ({ ...match, rules: { ...match.rules, foulFinish: true } })
+
+describe('Rule settings', () => {
+  it('defaults only forbidden finishes to off and accepts only boolean preferences for known rules', () => {
+    expect(RULE_KEYS.filter(key => !DEFAULT_RULES[key])).toEqual(['foulFinish'])
+    expect(readRuleSettings({ eightCut: false, queenBomber: 0, foulFinish: true, unknown: true }))
+      .toEqual({ ...DEFAULT_RULES, eightCut: false, foulFinish: true })
+    expect(readRuleSettings(null)).toEqual(DEFAULT_RULES)
+  })
+
+  it('does not lock suits when shibari is off', () => {
+    const initial = table(cards('H-5', 'D-A'), cards('H-6', 'D-K'), cards('C-7'), cards('C-4'))
+    const after = play(play({ ...initial, rules: { ...initial.rules, shibari: false } }, 'H-5'), 'H-6')
+    expect(after.lockedSuits).toBeNull()
+    expect(play(after, 'C-7').finish).toEqual([2])
+  })
+
+  it('does not cut the field when 8-cut is off', () => {
+    const initial = table(cards('S-8', 'D-A'), cards('H-6'), cards('C-7'), cards('C-4'))
+    expect(play({ ...initial, rules: { ...initial.rules, eightCut: false } }, 'S-8'))
+      .toMatchObject({ turn: 1, field: { play: { cuts: false } } })
+  })
+
+  it('switches group and sequence revolutions independently without banning either play', () => {
+    const groups = table(cards('S-5', 'H-5', 'D-5', 'C-5', 'D-A'), cards('H-6'), cards('C-7'), cards('C-4'))
+    const stairs = table(cards('S-3', 'S-4', 'S-5', 'S-6', 'D-A'), cards('H-6'), cards('C-7'), cards('C-4'))
+    const noGroups = { ...DEFAULT_RULES, revolution: false }
+    const noStairs = { ...DEFAULT_RULES, sequenceRevolution: false }
+    for (const [match, ids, off, on] of [
+      [groups, ['S-5', 'H-5', 'D-5', 'C-5'], noGroups, noStairs],
+      [stairs, ['S-3', 'S-4', 'S-5', 'S-6'], noStairs, noGroups],
+    ] as const) {
+      expect(play({ ...match, rules: off }, ...ids)).toMatchObject({ revolutionActive: false, field: { play: { revolution: false } } })
+      expect(play({ ...match, rules: on }, ...ids)).toMatchObject({ revolutionActive: true, field: { play: { revolution: true } } })
+    }
+  })
+
+  it('does not reverse the field when 11-back is off', () => {
+    const initial = table(cards('S-J', 'D-A'), cards('H-K'), cards('C-7'), cards('C-4'))
+    const jack = play({ ...initial, rules: { ...initial.rules, elevenBack: false } }, 'S-J')
+    expect(jack).toMatchObject({ reversed: false, elevenBack: false, field: { play: { elevenBack: false } } })
+    expect(play(jack, 'H-K').finish).toEqual([1])
+  })
+
+  it('rejects the spade-three counter for both the engine and CPU when off', () => {
+    const initial = table(cards('JOKER-1', 'D-A'), cards('S-3'), cards('C-7'), cards('C-4'))
+    const joker = play({ ...initial, rules: { ...initial.rules, spade3Return: false } }, 'JOKER-1')
+    expect(play(joker, 'S-3')).toBe(joker)
+    expect(chooseCpuMove(joker)).toEqual({ kind: 'pass' })
+  })
+
+  it('skips disabled special choices without blocking the other effect on the same play', () => {
+    const initial = table(cards('S-10', 'S-J', 'S-Q', 'D-A'), cards('H-6'), cards('C-7'), cards('C-4'))
+    const straight = (rules: Match['rules']) => play({ ...initial, rules }, 'S-10', 'S-J', 'S-Q')
+    const noBomber = straight({ ...DEFAULT_RULES, queenBomber: false })
+    expect(noBomber.pendingChoice).toEqual({ kind: 'tenDiscard', player: 0, max: 1 })
+    expect(takeTurn(noBomber, 0, { kind: 'queenBomber', ranks: ['K'] })).toBe(noBomber)
+    const noDiscard = straight({ ...DEFAULT_RULES, tenDiscard: false })
+    expect(noDiscard.pendingChoice).toEqual({ kind: 'queenBomber', player: 0, count: 1 })
+    const bombed = takeTurn(noDiscard, 0, { kind: 'queenBomber', ranks: ['K'] })
+    expect(bombed).toMatchObject({ pendingChoice: null, turn: 1 })
+    expect(straight({ ...DEFAULT_RULES, queenBomber: false, tenDiscard: false })).toMatchObject({ pendingChoice: null, turn: 1 })
+  })
+
+  it('does not penalize the former winner when miyako ochi is off', () => {
+    const initial = table(cards('S-5'), cards('H-6'), cards('C-7'), cards('C-4'))
+    const finish = play({ ...initial, previousFinish: [1, 0, 2, 3], rules: { ...DEFAULT_RULES, miyakoOchi: false } }, 'S-5')
+    expect(finish).toMatchObject({ penalties: [], finish: [0], turn: 1 })
+  })
+
+  it('allows a normal finish with a 2 by default in both the engine and CPU', () => {
+    const initial = table(cards('S-K', 'D-A'), cards('H-2'), cards('C-7'), cards('C-4'))
+    const king = play(initial, 'S-K')
+    const out = { kind: 'play', ids: ['H-2'] } as const
+    expect(chooseCpuMove(king)).toEqual(out)
+    expect(takeTurn(king, 1, out)).toMatchObject({ finish: [1], penalties: [] })
+  })
+
+  it('skips exchange but retains settings, prior standings, and the next starting seat', () => {
+    const rules = { ...DEFAULT_RULES, cardExchange: false }
+    const match = startMatch(() => 0.5, rules)
+    const finish = [2, 0, 3, 1]
+    const dealt = nextRound({ ...match, finish }, () => 0.5)
+    expect(dealt).toMatchObject({ exchanges: [], previousFinish: finish, turn: 1, rules })
+    expect(dealt.hands).toEqual(deal(() => 0.5))
+  })
+})
 
 describe('Daifugo rules', () => {
   it('eliminates the former winner after the first legal finish and ranks fouls below miyako ochi', () => {
     const initial = table(cards('H-6', 'H-7'), cards('H-8'), cards('C-4'), cards('C-K', 'S-A'))
-    const nextRound = { ...initial, previousFinish: [0, 2, 1, 3] }
+    const nextRound = { ...withFouls(initial), previousFinish: [0, 2, 1, 3] }
     const foul = play(play(nextRound, 'H-6'), 'H-8')
     expect(foul.penalties).toEqual([{ kind: 'foulFinish', player: 1 }])
     expect(foul.turn).toBe(2)
@@ -30,7 +118,7 @@ describe('Daifugo rules', () => {
 
   it('lets the former winner defend first and assigns successive fouls from the bottom up', () => {
     const initial = table(cards('S-6'), cards('S-2'), cards('JOKER-1'), cards('H-8'))
-    const won = play({ ...initial, previousFinish: [0, 1, 2, 3] }, 'S-6')
+    const won = play({ ...withFouls(initial), previousFinish: [0, 1, 2, 3] }, 'S-6')
     expect(won.finish).toEqual([0])
     expect(won.penalties).toEqual([])
     const finished = play(play(won, 'S-2'), 'JOKER-1')
@@ -39,7 +127,7 @@ describe('Daifugo rules', () => {
 
   it('uses effective rank order for foul finishes and clears 11 back after passes', () => {
     const initial = table(cards('S-J', 'C-6'), cards('H-3'), cards('D-9', 'D-Q'), cards('C-K'))
-    const backed = play(initial, 'S-J')
+    const backed = play(withFouls(initial), 'S-J')
     expect(backed).toMatchObject({ elevenBack: true, revolutionActive: false, reversed: true })
     const foul = play(backed, 'H-3')
     expect(foul.penalties).toEqual([{ kind: 'foulFinish', player: 1 }])
@@ -233,7 +321,7 @@ describe('Daifugo rules', () => {
     expect(cut.field).toBeNull()
     expect(cut.turn).toBe(0)
     expect(cut.last?.play?.cuts).toBe(true)
-    const finishCut = play(table(cards('S-8'), cards('S-4'), cards('C-3'), cards('D-3')), 'S-8')
+    const finishCut = play(withFouls(table(cards('S-8'), cards('S-4'), cards('C-3'), cards('D-3'))), 'S-8')
     expect(finishCut.turn).toBe(1)
     expect(finishCut.penalties).toEqual([{ kind: 'foulFinish', player: 0 }])
   })

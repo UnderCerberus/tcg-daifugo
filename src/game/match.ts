@@ -1,4 +1,5 @@
 import { RANKS, deal, exchange, type Card, type CardExchange, type Rank, type Suit } from './cards'
+import { DEFAULT_RULES, readRuleSettings, type RuleSettings } from './ruleSettings'
 import { isFoulFinish, isSpade3Return, resolvePlay, suitLockAfter, type Play } from './rules'
 
 export { chooseCpuMove } from './cpu'
@@ -17,6 +18,7 @@ export type ResolvedEffect =
 export type RankPenalty = { kind: 'foulFinish' | 'miyakoOchi'; player: number }
 
 export type Match = {
+  rules: RuleSettings
   round: number
   hands: readonly (readonly Card[])[]
   played: readonly Card[]
@@ -42,22 +44,23 @@ export type Move =
   | { kind: 'queenBomber'; ranks: readonly Rank[] }
   | { kind: 'tenDiscard'; ids: readonly Card['id'][] }
 
-function newRound(hands: Card[][], round: number, turn: number, previousFinish: readonly number[],
+function newRound(rules: RuleSettings, hands: Card[][], round: number, turn: number, previousFinish: readonly number[],
   exchanges: Match['exchanges'] = []): Match {
-  return { hands, played: [], bombedRanks: [], exchanges, round, turn, previousFinish, field: null, lockedSuits: null,
+  return { rules, hands, played: [], bombedRanks: [], exchanges, round, turn, previousFinish, field: null, lockedSuits: null,
     passed: [], reversed: false, revolutionActive: false, elevenBack: false, finish: [], penalties: [],
     pendingChoice: null, lastEffect: null, last: null }
 }
 
-export function startMatch(random = Math.random): Match {
+export function startMatch(random = Math.random, rules: RuleSettings = DEFAULT_RULES): Match {
   const hands = deal(random)
-  return newRound(hands, 1, hands.findIndex(hand => hand.some(card => card.id === 'D-3')), [])
+  return newRound(readRuleSettings(rules), hands, 1, hands.findIndex(hand => hand.some(card => card.id === 'D-3')), [])
 }
 
 export function nextRound(match: Match, random = Math.random): Match {
   if (match.finish.length !== match.hands.length) return match
-  const { hands, exchanges } = exchange(deal(random), match.finish)
-  return newRound(hands, match.round + 1, match.finish[3], match.finish, exchanges)
+  const dealt = deal(random)
+  const { hands, exchanges } = match.rules.cardExchange ? exchange(dealt, match.finish) : { hands: dealt, exchanges: [] }
+  return newRound(match.rules, hands, match.round + 1, match.finish[3], match.finish, exchanges)
 }
 
 function nextActive(match: Match, after: number, excluded: readonly number[] = []): number {
@@ -79,7 +82,7 @@ function finishSeats(match: Match, hands: Match['hands'], from: number, foul = f
     const seat = (from + offset) % hands.length
     if (hands[seat].length || placed(seat)) continue
     finish.push(seat)
-    if (finish.length === 1 && formerWinner !== undefined && !placed(formerWinner)) {
+    if (match.rules.miyakoOchi && finish.length === 1 && formerWinner !== undefined && !placed(formerWinner)) {
       penalties.push({ kind: 'miyakoOchi', player: formerWinner })
     }
   }
@@ -108,7 +111,8 @@ function advanceAfterPlay(match: Match, player: number): Match {
   }
 }
 
-function tenChoice(play: Play, player: number): PendingChoice | null {
+function tenChoice(play: Play, player: number, rules: RuleSettings): PendingChoice | null {
+  if (!rules.tenDiscard) return null
   const max = play.cards.filter(card => card.rank === '10').length
   return max ? { kind: 'tenDiscard', player, max } : null
 }
@@ -126,7 +130,7 @@ function resolveChoice(match: Match, choice: PendingChoice, move: Move): Match {
     hands = match.hands.map((hand, seat) => match.penalties.some(penalty => penalty.player === seat) ? hand :
       hand.filter(card => card.rank === 'JOKER' || !ranks.has(card.rank)))
     bombedRanks = [...new Set([...bombedRanks, ...ranks])]
-    nextChoice = tenChoice(match.last!.play!, player)
+    nextChoice = tenChoice(match.last!.play!, player, match.rules)
     effect = { kind: 'queenBomber', player, ranks: [...move.ranks],
       discardedCounts: hands.map((hand, i) => match.hands[i].length - hand.length) }
   } else if (choice.kind === 'tenDiscard' && move.kind === 'tenDiscard') {
@@ -148,7 +152,7 @@ function resolveChoice(match: Match, choice: PendingChoice, move: Move): Match {
 export function takeTurn(match: Match, player: number, move: Move): Match {
   if (match.turn !== player || match.finish.length === match.hands.length) return match
   if (match.pendingChoice) return resolveChoice(match, match.pendingChoice, move)
-  const { field, lockedSuits, passed, reversed, hands } = match
+  const { field, lockedSuits, passed, reversed, hands, rules } = match
   if (move.kind === 'pass') {
     if (!field) return match
     const nowPassed = [...passed, player]
@@ -169,22 +173,22 @@ export function takeTurn(match: Match, player: number, move: Move): Match {
   if (move.kind !== 'play') return match
   const cards = hands[player].filter(card => move.ids.includes(card.id))
   if (cards.length !== move.ids.length) return match
-  const play = resolvePlay(cards, field?.play ?? null, reversed, lockedSuits)
+  const play = resolvePlay(cards, field?.play ?? null, reversed, lockedSuits, rules)
   if (!play) return match
-  const returned = isSpade3Return(cards, field?.play ?? null)
+  const returned = isSpade3Return(cards, field?.play ?? null, rules)
   const cleared = play.cuts || returned
   const updatedHands = hands.map((hand, i) => i === player ? hand.filter(card => !cards.includes(card)) : hand)
-  const count = play.cards.filter(card => card.rank === 'Q').length
+  const count = rules.queenBomber ? play.cards.filter(card => card.rank === 'Q').length : 0
   const revolutionActive = match.revolutionActive !== play.revolution
   const elevenBack = !cleared && (match.elevenBack || play.elevenBack)
   const pendingChoice: PendingChoice | null = updatedHands[player].length ?
-    count ? { kind: 'queenBomber', player, count } : tenChoice(play, player) : null
+    count ? { kind: 'queenBomber', player, count } : tenChoice(play, player, rules) : null
   const updated: Match = {
     ...match, hands: updatedHands, played: [...match.played, ...cards],
-    ...finishSeats(match, updatedHands, player, !updatedHands[player].length && isFoulFinish(play, reversed)),
+    ...finishSeats(match, updatedHands, player, !updatedHands[player].length && isFoulFinish(play, reversed, rules)),
     revolutionActive, elevenBack, reversed: revolutionActive !== elevenBack,
     field: cleared ? null : { player, play },
-    lockedSuits: cleared ? null : suitLockAfter(field?.play ?? null, play, lockedSuits),
+    lockedSuits: cleared ? null : suitLockAfter(field?.play ?? null, play, lockedSuits, rules),
     passed: cleared ? [] : passed,
     last: { player, kind: 'play', play, cleared },
     pendingChoice,

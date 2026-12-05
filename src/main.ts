@@ -1,6 +1,7 @@
 import { renderCard } from './cards/renderCard'
 import { RANKS, type Card } from './game/cards'
 import { chooseCpuMove, FOUR_PLAYER_TITLES, nextRound, PLAYER_NAMES, startMatch, takeTurn, type Match, type Move } from './game/match'
+import { DEFAULT_RULES, isRuleKey, readRuleSettings, RULE_KEYS, type RuleKey, type RuleSettings } from './game/ruleSettings'
 import { legalPlays, type Play } from './game/rules'
 import { handSelection } from './handSelection'
 import { battleView, nickname, NICKNAME_LIMIT, ROOM_CODE, type BattleView, type RoomView } from './online/protocol'
@@ -11,6 +12,23 @@ import './theme.css'
 import './rooms.css'
 
 declare const __APP_VERSION__: string
+
+const ruleLabels: Record<RuleKey, string> = {
+  shibari: 'しばり',
+  eightCut: '8切り',
+  revolution: '革命',
+  sequenceRevolution: '階段革命',
+  elevenBack: '11バック',
+  spade3Return: 'スペ3返し',
+  queenBomber: 'クイーンボンバー',
+  tenDiscard: '10捨て',
+  miyakoOchi: '都落ち',
+  foulFinish: '禁止上がり（反則上がり）',
+  cardExchange: 'カード交換',
+}
+const ruleInputs = RULE_KEYS.map(key =>
+  `<div><label><input type="checkbox" data-rule-key="${key}"> ${ruleLabels[key]}</label></div>`).join('')
+const cpuRulesStorageKey = 'tcg-daifugo:cpu-rules'
 
 const app = document.querySelector<HTMLElement>('#app')!
 app.dataset.version = __APP_VERSION__
@@ -27,6 +45,10 @@ app.innerHTML = `
   <section id="title" class="room-panel" aria-label="対戦モード">
     <div class="title-cards" aria-hidden="true"></div>
     <button type="button" id="cpu-match">CPU対戦<span aria-hidden="true">→</span></button>
+    <details class="rules">
+      <summary>CPU対戦のルール設定</summary>
+      <fieldset id="cpu-rules" aria-label="CPU対戦のルール設定">${ruleInputs}</fieldset>
+    </details>
     <form id="room-form">
       <h2>友達と対戦</h2>
       <p id="invited" hidden></p>
@@ -42,6 +64,11 @@ app.innerHTML = `
     <h2 id="lobby-title" tabindex="-1">対戦ロビー</h2>
     <ol class="lobby-seats" role="list" aria-label="参加者"></ol>
     <p class="seat-note">空席にはCPUが参加します</p>
+    <details class="rules" open>
+      <summary>部屋のルール設定</summary>
+      <p>変更できるのは対戦開始前のホストだけです。</p>
+      <fieldset id="room-rules" aria-label="部屋のルール設定" disabled>${ruleInputs}</fieldset>
+    </details>
     <div id="invite-controls" hidden>
       <label for="invite-link">招待リンク</label>
       <input id="invite-link" type="url" readonly>
@@ -100,6 +127,7 @@ app.innerHTML = `
   <button type="button" id="leave-match" hidden>タイトルへ戻る</button>
   <details class="rules">
     <summary>遊び方</summary>
+    <p>ローカルルールは対戦前に設定でき、有効なものだけが適用されます。禁止上がりは初期設定ではオフです。</p>
     <p>同じ数字の組（1〜4枚）か、同じマークで3枚以上続く階段を出せます。場にカードがあるときは、同じ種類・枚数で、より強い組を出します。</p>
     <p>全員がパスすると場が流れます。8を含む組や階段は「8切り」。同じ数字4枚または4枚以上の階段で「革命」が起き、強さが逆転します。Jを出すと、場が流れるまで「11バック」で強さが反転します。ジョーカーは組や階段の代わりにもなります。</p>
     <p>「クイーンボンバー」：出したQの枚数だけ異なるランクを指定し、全員が該当する手札を捨てます。「10捨て」：出した10の枚数まで、自分の手札を捨てられます。どちらも効果に数えるのは実際の札だけです。</p>
@@ -136,6 +164,30 @@ let resultsTimer: ReturnType<typeof setTimeout> | undefined
 let room: Room | null = null
 let pending = false
 let updateVersion: string | null = null
+let cpuRules: RuleSettings = DEFAULT_RULES
+try {
+  cpuRules = readRuleSettings(JSON.parse(localStorage.getItem(cpuRulesStorageKey) ?? 'null'))
+} catch {
+  // Play remains available when saved settings cannot be read.
+}
+
+function renderRuleInputs(selector: string, rules: RuleSettings, editable: boolean): void {
+  const fieldset = get<HTMLFieldSetElement>(selector)
+  fieldset.disabled = !editable
+  fieldset.querySelectorAll<HTMLInputElement>('input[data-rule-key]').forEach(input => {
+    const key = input.dataset.ruleKey
+    if (isRuleKey(key)) input.checked = rules[key]
+  })
+}
+
+function onRuleChange(selector: string, update: (key: RuleKey, enabled: boolean) => void): void {
+  get(selector).addEventListener('change', event => {
+    const input = event.target
+    if (input instanceof HTMLInputElement && isRuleKey(input.dataset.ruleKey)) {
+      update(input.dataset.ruleKey, input.checked)
+    }
+  })
+}
 
 function refreshUpdateLink(): string | null {
   if (!updateVersion) return null
@@ -391,7 +443,7 @@ function render(revealResults = false): void {
     })
   }
   choices = match.turn === match.you && !pending && !match.pendingChoice ?
-    legalPlays(match.hand, match.field?.play ?? null, match.reversed, match.lockedSuits) : []
+    legalPlays(match.hand, match.field?.play ?? null, match.reversed, match.lockedSuits, match.rules) : []
   updateActions()
   battleMotion.present(match)
   if (finished && !resultsTimer) {
@@ -451,6 +503,7 @@ function updateRoom(view: RoomView, notice: string): void {
       return item
     }))
     const host = view.you === 0
+    renderRuleInputs('#room-rules', view.rules, host)
     get('#invite-controls').hidden = !host
     get('#start-room').hidden = !host
     get('#lobby-wait').hidden = host
@@ -530,9 +583,19 @@ async function copyInvite(): Promise<void> {
   }
 }
 
+renderRuleInputs('#cpu-rules', cpuRules, true)
+onRuleChange('#cpu-rules', (key, enabled) => {
+  cpuRules = readRuleSettings({ ...cpuRules, [key]: enabled })
+  try {
+    localStorage.setItem(cpuRulesStorageKey, JSON.stringify(cpuRules))
+  } catch {
+    // Keep the preference for this page even if storage is unavailable.
+  }
+})
+onRuleChange('#room-rules', (key, enabled) => room?.setRule?.(key, enabled))
 get('#cpu-match').addEventListener('click', () => {
   returnToTitle()
-  localMatch = startMatch()
+  localMatch = startMatch(Math.random, cpuRules)
   advanceLocal()
 })
 get('#create-room').addEventListener('click', () => connect(true))

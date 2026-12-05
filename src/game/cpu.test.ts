@@ -9,7 +9,7 @@ function cards(...ids: Card['id'][]): Card[] {
 }
 
 function position(hand: Card[], board: Card[] = [], sizes = [7, 7, 7], played: Card[] = []): Match {
-  const seen = new Set([...hand, ...board, ...played])
+const seen = new Set([...hand, ...board, ...played])
   const unknown = DECK.filter(card => !seen.has(card))
   return {
     ...startMatch(() => 0.5),
@@ -20,15 +20,17 @@ function position(hand: Card[], board: Card[] = [], sizes = [7, 7, 7], played: C
   }
 }
 
+const withFouls = (match: Match): Match => ({ ...match, rules: { ...match.rules, foulFinish: true } })
+
 describe('CPU strategy', () => {
   it('does not foul to finish a reply, but still plays a mandatory lead', () => {
-    expect(chooseCpuMove(position(cards('S-2'), cards('S-K')))).toEqual({ kind: 'pass' })
-    expect(chooseCpuMove(position(cards('S-2')))).toEqual({ kind: 'play', ids: ['S-2'] })
+    expect(chooseCpuMove(withFouls(position(cards('S-2'), cards('S-K'))))).toEqual({ kind: 'pass' })
+    expect(chooseCpuMove(withFouls(position(cards('S-2'))))).toEqual({ kind: 'play', ids: ['S-2'] })
   })
 
   it('uses reversed strength during 11 back without fouling on its strongest rank', () => {
     const match = position(cards('H-3', 'C-4', 'S-K'), cards('D-J'))
-    expect(chooseCpuMove({ ...match, reversed: true, elevenBack: true })).toEqual({ kind: 'play', ids: ['C-4'] })
+    expect(chooseCpuMove({ ...withFouls(match), reversed: true, elevenBack: true })).toEqual({ kind: 'play', ids: ['C-4'] })
   })
 
   it('keeps spade three against unseen jokers and uses it to beat a locked joker', () => {
@@ -95,14 +97,14 @@ describe('CPU strategy', () => {
     'discards %s rather than keeping an illegal final play',
     id => {
       const match = position(cards('S-10', 'D-4', id))
-      const pending = takeTurn(match, 0, { kind: 'play', ids: ['S-10'] })
+      const pending = takeTurn(withFouls(match), 0, { kind: 'play', ids: ['S-10'] })
       expect(chooseCpuMove(pending)).toEqual({ kind: 'tenDiscard', ids: [id] })
     },
   )
 
   it('uses the persistent revolution order to plan a legal finish after 11 back clears', () => {
     const match = position(cards('S-10', 'D-3', 'H-2'), cards('C-9'), [7, 7, 7], cards('C-J'))
-    const pending = takeTurn({ ...match, revolutionActive: true, elevenBack: true }, 0,
+    const pending = takeTurn({ ...withFouls(match), revolutionActive: true, elevenBack: true }, 0,
       { kind: 'play', ids: ['S-10'] })
     expect(chooseCpuMove(pending)).toEqual({ kind: 'tenDiscard', ids: ['D-3'] })
   })
