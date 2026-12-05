@@ -27,7 +27,7 @@ const ruleLabels: Record<RuleKey, string> = {
   cardExchange: 'カード交換',
 }
 const ruleInputs = RULE_KEYS.map(key =>
-  `<div><label><input type="checkbox" data-rule-key="${key}"> ${ruleLabels[key]}</label></div>`).join('')
+  `<div><label><input type="checkbox" role="switch" data-rule-key="${key}"><span class="rule-name">${ruleLabels[key]}</span><span class="rule-state" aria-hidden="true"></span></label></div>`).join('')
 const cpuRulesStorageKey = 'tcg-daifugo:cpu-rules'
 
 const app = document.querySelector<HTMLElement>('#app')!
@@ -44,11 +44,11 @@ app.innerHTML = `
   <p id="room-notice" class="room-notice" role="status" hidden></p>
   <section id="title" class="room-panel" aria-label="対戦モード">
     <div class="title-cards" aria-hidden="true"></div>
-    <button type="button" id="cpu-match">CPU対戦<span aria-hidden="true">→</span></button>
-    <details class="rules">
-      <summary>CPU対戦のルール設定</summary>
-      <fieldset id="cpu-rules" aria-label="CPU対戦のルール設定">${ruleInputs}</fieldset>
+    <details class="rules rule-settings">
+      <summary><span>CPU対戦のルール</span><span class="rule-count"></span></summary>
+      <fieldset id="cpu-rules" class="rule-options" aria-label="CPU対戦のルール設定">${ruleInputs}</fieldset>
     </details>
+    <button type="button" id="cpu-match">CPU対戦<span aria-hidden="true">→</span></button>
     <form id="room-form">
       <h2>友達と対戦</h2>
       <p id="invited" hidden></p>
@@ -64,10 +64,10 @@ app.innerHTML = `
     <h2 id="lobby-title" tabindex="-1">対戦ロビー</h2>
     <ol class="lobby-seats" role="list" aria-label="参加者"></ol>
     <p class="seat-note">空席にはCPUが参加します</p>
-    <details class="rules" open>
-      <summary>部屋のルール設定</summary>
-      <p>変更できるのは対戦開始前のホストだけです。</p>
-      <fieldset id="room-rules" aria-label="部屋のルール設定" disabled>${ruleInputs}</fieldset>
+    <details class="rules rule-settings">
+      <summary><span>部屋のルール<span class="rule-readonly">閲覧のみ</span></span><span class="rule-count"></span></summary>
+      <p class="rule-permission"><span class="rule-editable">対戦開始前に変更できます</span><span class="rule-readonly">ホストが設定します</span></p>
+      <fieldset id="room-rules" class="rule-options" aria-label="部屋のルール設定" disabled>${ruleInputs}</fieldset>
     </details>
     <div id="invite-controls" hidden>
       <label for="invite-link">招待リンク</label>
@@ -125,6 +125,11 @@ app.innerHTML = `
     <p id="round-wait" hidden>ホストが次のラウンドを始めるまでお待ちください。</p>
   </section>
   <button type="button" id="leave-match" hidden>タイトルへ戻る</button>
+  <details id="active-rules" class="rules rule-settings" hidden>
+    <summary><span>この対戦のルール</span><span class="rule-count"></span></summary>
+    <p class="rule-permission">対戦中は変更できません</p>
+    <fieldset id="battle-rules" class="rule-options" aria-label="この対戦のルール" disabled>${ruleInputs}</fieldset>
+  </details>
   <details class="rules">
     <summary>遊び方</summary>
     <p>ローカルルールは対戦前に設定でき、有効なものだけが適用されます。禁止上がりは初期設定ではオフです。</p>
@@ -178,6 +183,12 @@ function renderRuleInputs(selector: string, rules: RuleSettings, editable: boole
     const key = input.dataset.ruleKey
     if (isRuleKey(key)) input.checked = rules[key]
   })
+  renderRuleCount(fieldset)
+}
+
+function renderRuleCount(fieldset: HTMLElement): void {
+  const count = fieldset.closest('details')?.querySelector('.rule-count')
+  if (count) count.textContent = `${fieldset.querySelectorAll('input:checked').length}項目オン`
 }
 
 function onRuleChange(selector: string, update: (key: RuleKey, enabled: boolean) => void): void {
@@ -185,6 +196,7 @@ function onRuleChange(selector: string, update: (key: RuleKey, enabled: boolean)
     const input = event.target
     if (input instanceof HTMLInputElement && isRuleKey(input.dataset.ruleKey)) {
       update(input.dataset.ruleKey, input.checked)
+      renderRuleCount(get(selector))
     }
   })
 }
@@ -211,6 +223,7 @@ function show(screen: 'title' | 'lobby' | 'battle' | 'results'): boolean {
   get('#lobby').hidden = screen !== 'lobby'
   get('#table').hidden = screen !== 'battle'
   get('#results').hidden = screen !== 'results'
+  get('#active-rules').hidden = screen !== 'battle' && screen !== 'results'
   get('#round-label').hidden = screen === 'title' || screen === 'lobby'
   get('#leave-match').hidden = screen === 'title' && !room
   get('#leave-match').textContent = screen === 'title' ? 'キャンセル' : 'タイトルへ戻る'
@@ -349,6 +362,7 @@ function render(revealResults = false): void {
   // has already ended; no game or CPU timing is changed by this UI timer.
   const results = finished && (revealResults || app.dataset.screen !== 'battle')
   const changed = show(results ? 'results' : 'battle')
+  renderRuleInputs('#battle-rules', match.rules, false)
   if (!finished) {
     clearTimeout(resultsTimer)
     resultsTimer = undefined
