@@ -58,6 +58,23 @@ describe('online battle protocol', () => {
     expect(JSON.stringify(view)).not.toMatch(/JOKER-[12]/)
   })
 
+  it('publishes and enforces a three-card 10 discard after a guest plays two tens and a joker', () => {
+    const seats = ['Host', 'Guest', 'CPU 2', 'CPU 3'].map((name, i) => ({ name, cpu: i > 1 }))
+    const initial = {
+      ...startMatch(() => 0.5), turn: 1,
+      hands: [['S-3'], ['D-10', 'H-10', 'JOKER-1', 'C-3', 'C-5', 'C-6', 'C-7'], ['D-A'], ['S-6']]
+        .map(ids => DECK.filter(card => ids.includes(card.id))),
+    }
+    const pending = applyGuestMove(initial, 1, 1,
+      { type: 'move', revision: 1, move: { kind: 'play', ids: ['D-10', 'H-10', 'JOKER-1'] } })
+    expect(battleView(pending, 1, seats).pendingChoice).toEqual({ kind: 'tenDiscard', player: 1, max: 3 })
+    const discard = (ids: string[]) => parseGuestMessage({ type: 'move', revision: 2, move: { kind: 'tenDiscard', ids } })!
+    expect(applyGuestMove(pending, 1, 2, discard(['C-3', 'C-5', 'C-6', 'C-7']))).toBe(pending)
+    const after = applyGuestMove(pending, 1, 2, discard(['C-3', 'C-5', 'C-6']))
+    expect(battleView(after, 0, seats).lastEffect)
+      .toEqual({ kind: 'tenDiscard', player: 1, discardedCounts: [0, 3, 0, 0] })
+  })
+
   it('publishes the same suit lock to every viewer and rejects off-suit guest plays', () => {
     const seats = ['Host', 'Guest 1', 'Guest 2', 'CPU'].map((name, i) => ({ name, cpu: i === 3 }))
     const initial = {

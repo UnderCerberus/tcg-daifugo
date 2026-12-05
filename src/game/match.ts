@@ -1,6 +1,6 @@
 import { BOMBER_RANKS, deal, exchange, type BomberRank, type Card, type CardExchange, type Suit } from './cards'
 import { DEFAULT_RULES, readRuleSettings, type RuleSettings } from './ruleSettings'
-import { isFoulFinish, isSpade3Return, resolvePlay, suitLockAfter, type Play } from './rules'
+import { countPlayedRank, isFoulFinish, isSpade3Return, resolvePlay, suitLockAfter, type Play } from './rules'
 
 export { chooseCpuMove } from './cpu'
 
@@ -113,7 +113,7 @@ function advanceAfterPlay(match: Match, player: number): Match {
 
 function tenChoice(play: Play, player: number, rules: RuleSettings): PendingChoice | null {
   if (!rules.tenDiscard) return null
-  const max = play.cards.filter(card => card.rank === '10').length
+  const max = countPlayedRank(play, '10')
   return max ? { kind: 'tenDiscard', player, max } : null
 }
 
@@ -178,7 +178,7 @@ export function takeTurn(match: Match, player: number, move: Move): Match {
   const returned = isSpade3Return(cards, field?.play ?? null, rules)
   const cleared = play.cuts || returned
   const updatedHands = hands.map((hand, i) => i === player ? hand.filter(card => !cards.includes(card)) : hand)
-  const count = rules.queenBomber ? play.cards.filter(card => card.rank === 'Q').length : 0
+  const count = rules.queenBomber ? countPlayedRank(play, 'Q') : 0
   const revolutionActive = match.revolutionActive !== play.revolution
   const elevenBack = !cleared && (match.elevenBack || play.elevenBack)
   const pendingChoice: PendingChoice | null = updatedHands[player].length ?
