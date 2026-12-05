@@ -43,6 +43,8 @@ h1, h2, p { margin: 0; }
 }
 .game-header, .section-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .game-header { min-block-size: 42px; margin-bottom: 12px; }
+.app-update { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 12px 0; margin-bottom: 12px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+.app-update a { color: var(--text); text-underline-offset: 3px; }
 h1 { display: flex; align-items: center; gap: 10px; font-family: var(--serif); font-size: 25px; font-weight: 500; letter-spacing: .09em; }
 .brand-mark { color: var(--accent); font: 14px/1 var(--serif); }
 h2 { font-size: 12px; font-weight: 500; }
@@ -123,7 +125,7 @@ h2 { font-size: 12px; font-weight: 500; }
 .hand .card-corner { min-inline-size: 21px; padding: 3px 3px 5px; font-size: clamp(17px, 4.5vw, 23px); border-bottom-right-radius: 6px; }
 .hand .card-suit { font-size: 11px; }
 .hand .card-title, .hand .card-rarity { display: none; }
-.hand[data-actionable="true"] .card:disabled { opacity: .3; filter: grayscale(.7); }
+.hand .card:disabled { opacity: .3; filter: grayscale(.7); }
 .hand[data-actionable="true"] .card:enabled:not([aria-pressed="true"]) { border-color: var(--text); box-shadow: 0 0 0 1px #f3f0e930; }
 #play:enabled { outline: 2px solid var(--accent); outline-offset: 2px; }
 .action-hint { min-block-size: 30px; padding-top: 8px; color: var(--muted); font-size: 11px; line-height: 1.4; }

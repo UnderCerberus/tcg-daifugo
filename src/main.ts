@@ -6,15 +6,23 @@ import { handSelection } from './handSelection'
 import { battleView, nickname, NICKNAME_LIMIT, ROOM_CODE, type BattleView, type RoomView } from './online/protocol'
 import { createRoom, joinRoom, type Room } from './online/room'
 import { createBattleMotion } from './battleMotion'
+import { watchForUpdates } from './appUpdate'
 import './theme.css'
 import './rooms.css'
 
+declare const __APP_VERSION__: string
+
 const app = document.querySelector<HTMLElement>('#app')!
+app.dataset.version = __APP_VERSION__
 app.innerHTML = `
   <header class="game-header">
     <h1>大富豪<span class="brand-mark" aria-hidden="true">♠</span></h1>
     <span id="round-label" class="round-label" hidden></span>
   </header>
+  <aside id="app-update" class="app-update" role="status" hidden>
+    <span>新しい画面があります</span>
+    <a id="reload-app">更新してタイトルへ</a>
+  </aside>
   <p id="room-notice" class="room-notice" role="status" hidden></p>
   <section id="title" class="room-panel" aria-label="対戦モード">
     <div class="title-cards" aria-hidden="true"></div>
@@ -117,6 +125,11 @@ let cpuTimer: ReturnType<typeof setTimeout> | undefined
 let resultsTimer: ReturnType<typeof setTimeout> | undefined
 let room: Room | null = null
 let pending = false
+let updateUrl: string | null = null
+
+function applyUpdateIfIdle(): void {
+  if (updateUrl && app.dataset.screen === 'title' && !room) location.replace(updateUrl)
+}
 
 function show(screen: 'title' | 'lobby' | 'battle' | 'results'): boolean {
   const changed = app.dataset.screen !== screen
@@ -473,3 +486,13 @@ get('#next-round').addEventListener('click', () => {
   advanceLocal()
 })
 returnToTitle(incoming !== null && !inviteCode ? '招待リンクを確認してください。' : '')
+
+if (import.meta.env.PROD) watchForUpdates(__APP_VERSION__, version => {
+  const url = new URL(location.href)
+  url.searchParams.set('v', version)
+  updateUrl = url.href
+  get<HTMLAnchorElement>('#reload-app').href = updateUrl
+  get('#app-update').hidden = false
+  // If an edge still served the old HTML, never loop on the same version URL.
+  if (new URL(location.href).searchParams.get('v') !== version) applyUpdateIfIdle()
+})
