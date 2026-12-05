@@ -38,14 +38,20 @@ function chooseEffect(match: Match, choice: NonNullable<Match['pendingChoice']>)
   const count = Math.min(hand.length, choice.max)
   if (count === hand.length) return { kind: 'tenDiscard', ids: hand.map(card => card.id) }
   const plan = handPlan(hand, match.reversed)
+  const legalFinishes = new Set(plan.plays.flatMap(({ play, mask }) =>
+    isFoulFinish(play, match.revolutionActive) ? [] : [mask]))
   let bestMask = 0
   let bestCost = Infinity
+  let bestFinishes = false
   function choose(start: number, remaining: number, mask: number, lostPower: number): void {
     if (!remaining) {
-      const cost = plan.cost(plan.full ^ mask, match.reversed) + lostPower
-      if (cost < bestCost) {
+      const rest = plan.full ^ mask
+      const finishes = legalFinishes.has(rest)
+      const cost = plan.cost(rest, match.reversed) + lostPower
+      if ((finishes && !bestFinishes) || (finishes === bestFinishes && cost < bestCost)) {
         bestCost = cost
         bestMask = mask
+        bestFinishes = finishes
       }
       return
     }

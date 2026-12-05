@@ -85,6 +85,22 @@ describe('CPU strategy', () => {
     expect(discard(straight, 3)).toEqual({ kind: 'tenDiscard', ids: ['D-4', 'D-5', 'D-6'] })
   })
 
+  it.each(['H-2', 'JOKER-1', 'S-8'] as const)(
+    'discards %s rather than keeping an illegal final play',
+    id => {
+      const match = position(cards('S-10', 'D-4', id))
+      const pending = takeTurn(match, 0, { kind: 'play', ids: ['S-10'] })
+      expect(chooseCpuMove(pending)).toEqual({ kind: 'tenDiscard', ids: [id] })
+    },
+  )
+
+  it('uses the persistent revolution order to plan a legal finish after 11 back clears', () => {
+    const match = position(cards('S-10', 'D-3', 'H-2'), cards('C-9'), [7, 7, 7], cards('C-J'))
+    const pending = takeTurn({ ...match, revolutionActive: true, elevenBack: true }, 0,
+      { kind: 'play', ids: ['S-10'] })
+    expect(chooseCpuMove(pending)).toEqual({ kind: 'tenDiscard', ids: ['D-3'] })
+  })
+
   it('passes when a suit lock forbids all replies', () => {
     const match = position(cards('H-5', 'C-A'), cards('S-4'))
     expect(chooseCpuMove({ ...match, lockedSuits: ['S'] })).toEqual({ kind: 'pass' })
