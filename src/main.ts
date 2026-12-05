@@ -57,6 +57,7 @@ app.innerHTML = `
       <header class="section-header">
         <h2 id="field-title">場</h2>
         <span id="mode" class="mode"></span>
+        <span id="suit-lock" class="mode" hidden></span>
       </header>
       <div class="field-cards"></div>
     </section>
@@ -94,6 +95,7 @@ app.innerHTML = `
 `
 
 const get = <T extends HTMLElement = HTMLElement>(selector: string): T => app.querySelector<T>(selector)!
+const suitSymbols = { S: '♠', H: '♥', D: '♦', C: '♣' }
 get('.title-cards').append(...([
   { id: 'S-J', suit: 'S', rank: 'J' },
   { id: 'H-A', suit: 'H', rank: 'A' },
@@ -153,7 +155,6 @@ function renderExchange(): void {
   if (details.dataset.exchange === key) return
   details.dataset.exchange = key
   get('#exchange-summary').textContent = `${playerName(exchange.partner)}と${exchange.given.length}枚交換`
-  const symbols = { S: '♠', H: '♥', D: '♦', C: '♣' }
   for (const [selector, cards] of [
     ['#exchange-given', exchange.given], ['#exchange-received', exchange.received],
   ] as const) {
@@ -161,7 +162,7 @@ function renderExchange(): void {
       const label = document.createElement('span')
       label.className = 'exchange-card'
       label.dataset.suit = card.suit ?? 'joker'
-      label.textContent = card.rank === 'JOKER' ? 'ジョーカー' : `${symbols[card.suit]}${card.rank}`
+      label.textContent = card.rank === 'JOKER' ? 'ジョーカー' : `${suitSymbols[card.suit]}${card.rank}`
       return label
     }))
   }
@@ -175,6 +176,7 @@ function turnEvent(): string {
   if (play?.revolution) events.push(match.reversed ? '革命！' : '革命返し！')
   if (play?.cuts) events.push('8切り！')
   else if (cleared) events.push('場流し')
+  if (match.lockedSuits) events.push(`${match.lockedSuits.map(suit => suitSymbols[suit]).join('')}しばり`)
   return `${playerName(player)}：${events.join('・')}`
 }
 
@@ -238,6 +240,8 @@ function render(revealResults = false): void {
   const field = get('.field-cards')
   get('#mode').textContent = match.reversed ? '革命中' : '通常'
   get('#mode').dataset.reversed = String(match.reversed)
+  get('#suit-lock').hidden = !match.lockedSuits
+  get('#suit-lock').textContent = match.lockedSuits ? `${match.lockedSuits.map(suit => suitSymbols[suit]).join('')}しばり` : ''
   const fieldIds = match.field?.play.cards.map(card => card.id).join(' ') ?? ''
   if (field.dataset.cards !== fieldIds) {
     field.dataset.cards = fieldIds

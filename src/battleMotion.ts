@@ -75,7 +75,11 @@ export function createBattleMotion(root: HTMLElement) {
       { opacity: 1, offset: .72 },
       { opacity: 0, transform: 'translate(-50%, -60%) scale(1.05)' },
     ], { duration: 950, easing: 'ease-out', fill: 'both' })
-    animate(mark, [
+    animate(mark, kind === 'lock' ? [
+      { opacity: 0, transform: 'translate(-50%, -50%) scale(1.5)' },
+      { opacity: .8, transform: 'translate(-50%, -50%) scale(1)', offset: .45 },
+      { opacity: 0, transform: 'translate(-50%, -50%) scale(1)' },
+    ] : [
       { opacity: .8, transform: 'translate(-50%, -50%) scale(.5)' },
       { opacity: 0, transform: 'translate(-50%, -50%) scale(1.65)' },
     ], { duration: 780, easing: 'ease-out', fill: 'both' })
@@ -86,7 +90,8 @@ export function createBattleMotion(root: HTMLElement) {
     const before = previous
     previous = view
     if (!before || before.round !== view.round) { clear(); return }
-    if (JSON.stringify(before.last) === JSON.stringify(view.last)) return
+    const locked = !before.lockedSuits && !!view.lockedSuits?.length
+    if (JSON.stringify(before.last) === JSON.stringify(view.last) && !locked) return
     clear()
     if (!view.last || root.dataset.screen !== 'battle') return
 
@@ -116,7 +121,8 @@ export function createBattleMotion(root: HTMLElement) {
     if (play?.revolution) labels.push(view.reversed ? '革命' : '革命返し')
     if (play?.cuts) labels.push('8切り')
     else if (cleared) labels.push('場流し')
-    if (labels.length) effect(field, labels, play?.revolution ? 'revolution' : play?.cuts ? 'cut' : 'clear')
+    if (locked) labels.push('しばり')
+    if (labels.length) effect(field, labels, play?.revolution ? 'revolution' : play?.cuts ? 'cut' : locked ? 'lock' : 'clear')
   }
 
   return {

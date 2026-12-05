@@ -15,7 +15,7 @@ Vite + TypeScript + DOM API。React等のUIフレームワーク・専用バッ�
 | タイトル | `#app[data-screen="title"] #title.room-panel` | `#cpu-match`、`#room-form` 内の `#nickname`、`#create-room`、招待リンクが有効な場合の `#invited` と `#join-room` |
 | ロビー | `#app[data-screen="lobby"] #lobby.room-panel` | `#lobby-title`、`ol.lobby-seats > li[data-player][data-cpu]`。ホストのみ `#invite-controls`（`#invite-link`、`#share-invite`、`#copy-invite`）と `#start-room`、ゲストのみ `#lobby-wait` |
 | 対戦 | `#app[data-screen="battle"] #table.table` | `.opponents > .opponent[data-player][data-active="true"|"false"]`（自分以外の席 0〜3）。各子は `.opponent-name`、`.opponent-status`、`.opponent-count` |
-| 場 | `#table .field` | `.section-header > #field-title + #mode[data-reversed]`、`.field-cards > .card` または `.field-empty` |
+| 場 | `#table .field` | `.section-header > #field-title + #mode[data-reversed]`、`#suit-lock`（成立中のマーク）、`.field-cards > .card` または `.field-empty` |
 | 交換履歴 | `#table details#exchange` | `#exchange-summary`、`#exchange-given`、`#exchange-received`。本人の交換相手と渡した札・受け取った札を表示し、CPUが動いてもラウンド中は保持。新しい交換時は開き、手動で畳んだ状態はターン更新で変えません。 |
 | ターン | `#table .status[role="status"]` | `#turn-label`、`#event-label` |
 | 手札 | `#table .player` | `#player-title`、`#hand-count`、`.hand > button.card[aria-pressed]`、`#action-hint`、`.actions > #play + #pass` |
@@ -38,6 +38,8 @@ CPU対戦とオンライン対戦の両方で、`BattleView.exchange` は `{ par
 CPU対戦・オンライン対戦ともに、`BattleView.lockedSuits` は `readonly Suit[] | null` です。スートは `S`・`H`・`D`・`C`、しばりなしは `null` です。続く出し札のスートの組が一致すると成立します（階段は同一スート、ジョーカーは不足するスートを補い、組が一意に決まる場合のみ成立）。場流し・8切り・次の配札で解除します。
 
 モーションは前後の `BattleView` を比較し、`lockedSuits` が `null` から配列になったときに再生できます。出した席と札は `last.player` と `last.play.cards` で確認できます。場が同時に流れた場合はしばり状態は残りません。
+
+成立時は左右の金線が閉じる「しばり」の演出を表示します。成立中は `#suit-lock` とターン通知に対象のマークを残し、解除時に消します。すでに成立している状態の初回受信や継続ターンでは再生しません。
 
 ## カード絵
 
