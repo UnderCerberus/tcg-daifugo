@@ -48,7 +48,7 @@ function chooseEffect(match: Match, choice: NonNullable<Match['pendingChoice']>)
       choose(i + 1, remaining - 1, mask | (1 << i), lostPower + power(rank, match.reversed) + control)
     }
   }
-  choose(0, count, 0, 0)
+  for (let discarded = 0; discarded <= count; discarded++) choose(0, discarded, 0, 0)
   return { kind: 'tenDiscard', ids: hand.filter((_, i) => (bestMask & (1 << i)) !== 0).map(card => card.id) }
 }
 

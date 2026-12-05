@@ -50,6 +50,15 @@ describe('CPU strategy', () => {
       .toEqual({ kind: 'tenDiscard', ids: ['C-5'] })
   })
 
+  it('uses only as many 10 discards as improve the remaining hand, unless it can go out', () => {
+    const straight = cards('D-4', 'D-5', 'D-6')
+    const discard = (hand: Card[], max: number) =>
+      chooseCpuMove({ ...position(hand), pendingChoice: { kind: 'tenDiscard', player: 0, max } })
+    expect(discard(straight, 1)).toEqual({ kind: 'tenDiscard', ids: [] })
+    expect(discard([...straight, ...cards('C-7')], 2)).toEqual({ kind: 'tenDiscard', ids: ['C-7'] })
+    expect(discard(straight, 3)).toEqual({ kind: 'tenDiscard', ids: ['D-4', 'D-5', 'D-6'] })
+  })
+
   it('passes when a suit lock forbids all replies', () => {
     const match = position(cards('H-5', 'C-A'), cards('S-4'))
     expect(chooseCpuMove({ ...match, lockedSuits: ['S'] })).toEqual({ kind: 'pass' })
