@@ -6,7 +6,7 @@ import {
 
 type RoomEvents = {
   update: (view: RoomView, notice: string) => void
-  closed: (reason: string) => void
+  closed: (reason: string, retryable?: boolean) => void
 }
 
 export type Room = {
@@ -109,7 +109,9 @@ export function createRoom(code: string, name: string, events: RoomEvents): Room
         if (message?.type !== 'join') return
         const seat = seats.findIndex(player => player.cpu)
         if (match || seat < 0) {
-          const rejection: HostMessage = { type: 'closed', reason: match ? 'この部屋は対戦中です。' : 'この部屋は満員です。' }
+          const rejection: HostMessage = {
+            type: 'closed', reason: match ? 'この部屋は対戦中です。' : 'この部屋は満員です。', retryable: true,
+          }
           conn.send(rejection)
           return
         }
@@ -166,10 +168,10 @@ export function joinRoom(code: string, name: string, events: RoomEvents): Room {
     peer.destroy()
   }
 
-  function fail(reason: string): void {
+  function fail(reason: string, retryable = false): void {
     if (closed) return
     close()
-    events.closed(reason)
+    events.closed(reason, retryable)
   }
 
   peer.on('error', () => fail(revision < 0 ? unavailable : disconnected))
@@ -185,7 +187,7 @@ export function joinRoom(code: string, name: string, events: RoomEvents): Room {
       const message = value as HostMessage | null
       if (closed || !message) return
       if (message.type === 'closed' && typeof message.reason === 'string') {
-        fail(message.reason)
+        fail(message.reason, message.retryable === true)
       } else if (message.type === 'state' && Number.isSafeInteger(message.revision) && message.revision >= revision &&
                  (message.view?.kind === 'lobby' || message.view?.kind === 'battle') && typeof message.notice === 'string') {
         clearTimeout(openTimer)

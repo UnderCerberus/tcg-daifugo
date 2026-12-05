@@ -23,7 +23,7 @@ export type RoomView =
 export type GuestMessage = { type: 'join'; name: string } | { type: 'move'; revision: number; move: Move }
 export type HostMessage =
   | { type: 'state'; revision: number; view: RoomView; notice: string }
-  | { type: 'closed'; reason: string }
+  | { type: 'closed'; reason: string; retryable?: boolean }
 
 const ids = new Set<string>(DECK.map(card => card.id))
 const record = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
