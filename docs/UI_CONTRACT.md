@@ -24,6 +24,10 @@ Vite + TypeScript + DOM API。React等のUIフレームワーク・専用バッ�
 
 カードは押して選択と解除。選択状態は `aria-pressed`。自分の番以外やオンラインでの送信待ちには手札とアクションを `disabled` にします。選択した組が合法な場合に「出す」、自分の番で場にカードがある場合に「パス」が有効です。4人戦の順位は「大富豪／富豪／貧民／大貧民」で、5人戦用の中位「平民」は使いません。
 
+### 交換札データ
+
+CPU対戦とオンライン対戦の両方で、`BattleView.exchange` は `{ partner: number; given: readonly Card[]; received: readonly Card[] } | null` です。`partner` は交換相手の席番号（`seats[partner]`）、`given` は自分が渡した札、`received` は自分が受け取った札です。初回ラウンドや交換なしの場合は `null` です。他の席の交換内容は含みません。CPUが先手で動いた後も、現在のラウンド中は同じ内容を参照できます。
+
 ## カード絵
 
 カードIDは `S-3`〜`C-2` と `JOKER-1` / `JOKER-2`。スートは `S`（♠）・`H`（♥）・`D`（♦）・`C`（♣）、ジョーカーのデータ上のスートは `null`、DOMの `data-suit` は `joker` です。ランクは `3`–`10`、`J`、`Q`、`K`、`A`、`2`、`JOKER`。

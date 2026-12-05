@@ -1,4 +1,4 @@
-import { DECK, type Card } from '../game/cards'
+import { DECK, type Card, type CardExchange } from '../game/cards'
 import { takeTurn, type Match, type Move } from '../game/match'
 
 export const ROOM_CODE = /^[0-9a-f]{12}$/
@@ -11,6 +11,7 @@ export type Seat = { name: string; cpu: boolean }
 export type BattleView = Pick<Match, 'round' | 'turn' | 'field' | 'passed' | 'reversed' | 'finish' | 'previousFinish' | 'last'> & {
   you: number
   hand: readonly Card[]
+  exchange: CardExchange | null
   counts: readonly number[]
   seats: readonly Seat[]
 }
@@ -48,7 +49,7 @@ export function battleView(match: Match, you: number, seats: readonly Seat[]): B
   return {
     you, seats, hand: match.hands[you], counts: match.hands.map(hand => hand.length),
     round: match.round, turn: match.turn, field: match.field, passed: match.passed, reversed: match.reversed,
-    finish: match.finish, previousFinish: match.previousFinish, last: match.last,
+    finish: match.finish, previousFinish: match.previousFinish, last: match.last, exchange: match.exchanges[you] ?? null,
   }
 }
 

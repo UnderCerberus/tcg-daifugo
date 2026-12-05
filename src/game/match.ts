@@ -1,4 +1,4 @@
-import { deal, exchange, type Card } from './cards'
+import { deal, exchange, type Card, type CardExchange } from './cards'
 import { legalPlays, resolvePlay, type Play } from './rules'
 
 export const PLAYER_NAMES = ['あなた', 'CPU 1', 'CPU 2', 'CPU 3'] as const
@@ -8,6 +8,7 @@ export const FOUR_PLAYER_TITLES = [TITLES[0], TITLES[1], TITLES[3], TITLES[4]] a
 export type Match = {
   round: number
   hands: readonly (readonly Card[])[]
+  exchanges: readonly (CardExchange | null)[]
   turn: number
   field: { player: number; play: Play } | null
   passed: readonly number[]
@@ -18,8 +19,9 @@ export type Match = {
 }
 export type Move = { kind: 'play'; ids: readonly Card['id'][] } | { kind: 'pass' }
 
-function newRound(hands: Card[][], round: number, turn: number, previousFinish: readonly number[]): Match {
-  return { hands, round, turn, previousFinish, field: null, passed: [], reversed: false, finish: [], last: null }
+function newRound(hands: Card[][], round: number, turn: number, previousFinish: readonly number[],
+  exchanges: Match['exchanges'] = []): Match {
+  return { hands, exchanges, round, turn, previousFinish, field: null, passed: [], reversed: false, finish: [], last: null }
 }
 
 export function startMatch(random = Math.random): Match {
@@ -29,7 +31,8 @@ export function startMatch(random = Math.random): Match {
 
 export function nextRound(match: Match, random = Math.random): Match {
   if (match.finish.length !== match.hands.length) return match
-  return newRound(exchange(deal(random), match.finish), match.round + 1, match.finish[3], match.finish)
+  const { hands, exchanges } = exchange(deal(random), match.finish)
+  return newRound(hands, match.round + 1, match.finish[3], match.finish, exchanges)
 }
 
 function nextActive(match: Match, after: number, excluded: readonly number[] = []): number {

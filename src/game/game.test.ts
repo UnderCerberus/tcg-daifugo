@@ -83,7 +83,7 @@ describe('Daifugo rules', () => {
       cards('S-9', 'S-3', 'S-4'), cards('S-K', 'C-5'),
       cards('H-7', 'H-2'), cards('D-6', 'D-A', 'JOKER-2'),
     ]
-    expect(exchange(hands, [0, 1, 2, 3]).map(hand => hand.map(card => card.id))).toEqual([
+    expect(exchange(hands, [0, 1, 2, 3]).hands.map(hand => hand.map(card => card.id))).toEqual([
       ['S-9', 'D-A', 'JOKER-2'], ['S-K', 'H-2'], ['C-5', 'H-7'], ['S-3', 'S-4', 'D-6'],
     ])
     expect(hands[0].map(card => card.id)).toEqual(['S-9', 'S-3', 'S-4'])
@@ -102,6 +102,6 @@ describe('Daifugo rules', () => {
     const renewed = nextRound(match, random)
     expect(renewed).toMatchObject({ round: 2, turn: match.finish[3], previousFinish: match.finish,
       finish: [], passed: [], field: null, reversed: false })
-    expect(renewed.hands).toEqual(exchange(deal(random), match.finish))
+    expect(renewed.hands).toEqual(exchange(deal(random), match.finish).hands)
   })
 })
