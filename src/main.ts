@@ -96,7 +96,7 @@ const passButton = get<HTMLButtonElement>('#pass')
 const selected = new Set<Card['id']>()
 const localSeats = PLAYER_NAMES.map((name, i) => ({ name, cpu: i !== 0 }))
 const incoming = new URLSearchParams(location.search).get('room')
-const inviteCode = incoming && ROOM_CODE.test(incoming) ? incoming : null
+let inviteCode = incoming && ROOM_CODE.test(incoming) ? incoming : null
 let match: BattleView
 let localMatch: Match | null = null
 let cpuTimer: ReturnType<typeof setTimeout> | undefined
@@ -304,6 +304,8 @@ function returnToTitle(notice = ''): void {
   delete hand.dataset.cards
   get('.field-cards').replaceChildren()
   get('#room-form').querySelectorAll('button').forEach(button => { button.disabled = false })
+  get('#join-room').hidden = !inviteCode
+  get('#invited').hidden = !inviteCode
   show('title')
   showNotice(notice)
 }
@@ -321,7 +323,18 @@ function connect(host: boolean): void {
     url.searchParams.set('room', code)
     get<HTMLInputElement>('#invite-link').value = url.href
   }
-  const events = { update: updateRoom, closed: returnToTitle }
+  const events = {
+    update: updateRoom,
+    closed: (notice: string) => {
+      if (!host) {
+        inviteCode = null
+        const url = new URL(location.href)
+        url.searchParams.delete('room')
+        history.replaceState(history.state, '', url)
+      }
+      returnToTitle(notice)
+    },
+  }
   room = host ? createRoom(code, name, events) : joinRoom(code, name, events)
   get('#room-form').querySelectorAll('button').forEach(button => { button.disabled = true })
   show('title')
@@ -350,8 +363,6 @@ get('#room-form').addEventListener('submit', event => {
   event.preventDefault()
   connect(!inviteCode)
 })
-get('#join-room').hidden = !inviteCode
-get('#invited').hidden = !inviteCode
 get('#invited').textContent = '招待が届いています'
 get('#start-room').addEventListener('click', () => room?.start?.())
 get('#leave-match').addEventListener('click', () => returnToTitle())
