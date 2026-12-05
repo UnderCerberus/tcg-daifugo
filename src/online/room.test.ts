@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createRoom } from './room'
+import { createRoom, joinRoom } from './room'
 
 const { peers, Connection, Peer: MockPeer } = vi.hoisted(() => {
   class Emitter {
@@ -15,7 +15,8 @@ const { peers, Connection, Peer: MockPeer } = vi.hoisted(() => {
   class Peer extends Emitter {
     open = true
     destroy = vi.fn()
-    constructor() {
+    connect = vi.fn()
+    constructor(readonly id?: string) {
       super()
       peers.push(this)
     }
@@ -54,6 +55,24 @@ describe('online room lifecycle', () => {
 
       guest.emit('close')
       expect(update.mock.lastCall?.[1]).toContain('CPUに交代')
+    } finally {
+      room.close()
+    }
+  })
+
+  it('assigns the guest an ID before signalling and ignores open after cancellation', () => {
+    const update = vi.fn()
+    const closed = vi.fn()
+    const room = joinRoom('123456789abc', 'Guest', { update, closed })
+    const guest = peers.at(-1)!
+    try {
+      expect(guest.id).toMatch(/^tcg-daifugo-guest-[\da-f-]{36}$/)
+      room.close()
+      guest.emit('open')
+      expect(guest.destroy).toHaveBeenCalledOnce()
+      expect(guest.connect).not.toHaveBeenCalled()
+      expect(update).not.toHaveBeenCalled()
+      expect(closed).not.toHaveBeenCalled()
     } finally {
       room.close()
     }

@@ -153,7 +153,7 @@ export function createRoom(code: string, name: string, events: RoomEvents): Room
 }
 
 export function joinRoom(code: string, name: string, events: RoomEvents): Room {
-  const peer = new Peer()
+  const peer = new Peer(`tcg-daifugo-guest-${crypto.randomUUID()}`)
   let connection: DataConnection | undefined
   let revision = -1
   let closed = false
