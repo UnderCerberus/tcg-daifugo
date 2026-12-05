@@ -21,6 +21,16 @@ function position(hand: Card[], board: Card[] = [], sizes = [7, 7, 7], played: C
 }
 
 describe('CPU strategy', () => {
+  it('does not foul to finish a reply, but still plays a mandatory lead', () => {
+    expect(chooseCpuMove(position(cards('S-2'), cards('S-K')))).toEqual({ kind: 'pass' })
+    expect(chooseCpuMove(position(cards('S-2')))).toEqual({ kind: 'play', ids: ['S-2'] })
+  })
+
+  it('uses reversed strength during 11 back without fouling on its strongest rank', () => {
+    const match = position(cards('H-3', 'C-4', 'S-K'), cards('D-J'))
+    expect(chooseCpuMove({ ...match, reversed: true, elevenBack: true })).toEqual({ kind: 'play', ids: ['C-4'] })
+  })
+
   it('keeps spade three against unseen jokers and uses it to beat a locked joker', () => {
     const hand = cards('S-3', 'C-4', 'H-A')
     expect(chooseCpuMove(position(hand))).toEqual({ kind: 'play', ids: ['C-4'] })

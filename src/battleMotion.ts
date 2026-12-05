@@ -118,7 +118,7 @@ export function createBattleMotion(root: HTMLElement) {
     }
 
     const labels: string[] = []
-    if (play?.revolution) labels.push(view.reversed ? '革命' : '革命返し')
+    if (play?.revolution) labels.push(view.revolutionActive ? '革命' : '革命返し')
     if (play?.cuts) labels.push('8切り')
     else if (cleared) labels.push('場流し')
     if (locked) labels.push('しばり')

@@ -100,10 +100,11 @@ app.innerHTML = `
   <details class="rules">
     <summary>遊び方</summary>
     <p>同じ数字の組（1〜4枚）か、同じマークで3枚以上続く階段を出せます。場にカードがあるときは、同じ種類・枚数で、より強い組を出します。</p>
-    <p>全員がパスすると場が流れます。8を含む組や階段は「8切り」。同じ数字4枚で「革命」が起き、強さが逆転します。ジョーカーは最強のカードで、組や階段の代わりにもなります。</p>
+    <p>全員がパスすると場が流れます。8を含む組や階段は「8切り」。同じ数字4枚または4枚以上の階段で「革命」が起き、強さが逆転します。Jを出すと、場が流れるまで「11バック」で強さが反転します。ジョーカーは組や階段の代わりにもなります。</p>
     <p>「クイーンボンバー」：出したQの枚数だけ異なるランクを指定し、全員が該当する手札を捨てます。「10捨て」：出した10の枚数まで、自分の手札を捨てられます。どちらも効果に数えるのは実際の札だけです。</p>
     <p>「スペ3返し」：単体のジョーカーには♠3を出せます。場が流れて、♠3を出した人が次の先手になります。</p>
     <p>手札がなくなった順に、大富豪・富豪・貧民・大貧民が決まります。</p>
+    <p>前回の大富豪が先に上がれなければ「都落ち」。2（強さが逆転中は3）やジョーカーを含む手、8切り、♠3の1枚出しで上がると「反則上がり」です。反則上がりは都落ちより下の順位になります。</p>
     <p>次のラウンドの交換は自動です。大富豪と大貧民は2枚、富豪と貧民は1枚ずつ。下位が強い順、上位が弱い順に札を渡します。先手は前回の大貧民です。</p>
   </details>
 `
@@ -178,6 +179,11 @@ function playerTitle(player: number, order: readonly number[]): string {
   return FOUR_PLAYER_TITLES[order.indexOf(player)] ?? ''
 }
 
+function penaltyLabel(player: number): string {
+  const kind = match.penalties.find(penalty => penalty.player === player)?.kind
+  return kind === 'miyakoOchi' ? '都落ち' : kind === 'foulFinish' ? '反則上がり' : ''
+}
+
 function renderExchange(): void {
   const details = get<HTMLDetailsElement>('#exchange')
   const exchange = match.exchange
@@ -214,7 +220,8 @@ function turnEvent(): string {
   if (!match.last) return match.round > 1 ? '前回の順位に応じてカードを交換しました。' : 'カードを配りました。'
   const { player, kind, play, cleared } = match.last
   const events = [kind === 'pass' ? 'パス' : `${play!.cards.length}枚出した`]
-  if (play?.revolution) events.push(match.reversed ? '革命！' : '革命返し！')
+  if (play?.revolution) events.push(match.revolutionActive ? '革命！' : '革命返し！')
+  if (play?.elevenBack && match.elevenBack) events.push('11バック！')
   if (play?.cuts) events.push('8切り！')
   else if (cleared) events.push('場流し')
   if (match.lockedSuits) events.push(`${match.lockedSuits.map(suit => suitSymbols[suit]).join('')}しばり`)
@@ -295,7 +302,8 @@ function render(revealResults = false): void {
       const item = document.createElement('li')
       item.dataset.player = String(player)
       item.dataset.self = String(player === match.you)
-      item.textContent = `${playerTitle(player, match.finish)} — ${playerName(player)}`
+      const penalty = penaltyLabel(player)
+      item.textContent = `${playerTitle(player, match.finish)} — ${playerName(player)}${penalty ? `（${penalty}）` : ''}`
       return item
     }))
     get('#next-round').hidden = room !== null && !room.next
@@ -314,7 +322,7 @@ function render(revealResults = false): void {
     label.textContent = playerName(player)
     const status = document.createElement('span')
     status.className = 'opponent-status'
-    status.textContent = playerTitle(player, match.finish) ||
+    status.textContent = penaltyLabel(player) || playerTitle(player, match.finish) ||
       (match.passed.includes(player) ? 'パス' : playerTitle(player, match.previousFinish)) || ''
     const count = document.createElement('span')
     count.className = 'opponent-count'
@@ -324,7 +332,8 @@ function render(revealResults = false): void {
   }))
 
   const field = get('.field-cards')
-  get('#mode').textContent = match.reversed ? '革命中' : '通常'
+  get('#mode').textContent = match.elevenBack ? (match.revolutionActive ? '革命中・11バック' : '11バック') :
+    match.revolutionActive ? '革命中' : '通常'
   get('#mode').dataset.reversed = String(match.reversed)
   get('#suit-lock').hidden = !match.lockedSuits
   get('#suit-lock').textContent = match.lockedSuits ? `${match.lockedSuits.map(suit => suitSymbols[suit]).join('')}しばり` : ''
@@ -343,7 +352,8 @@ function render(revealResults = false): void {
     }
   }
 
-  get('#turn-label').textContent = finished ? 'ラウンド終了' : `${playerName(match.turn)}の番`
+  const ownPenalty = penaltyLabel(match.you)
+  get('#turn-label').textContent = finished ? 'ラウンド終了' : `${playerName(match.turn)}の番${ownPenalty ? `（あなた：${ownPenalty}）` : ''}`
   get('#event-label').textContent = turnEvent()
   get('#hand-count').textContent = `残り ${match.hand.length} 枚`
   const scroll = hand.scrollLeft

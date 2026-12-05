@@ -15,9 +15,59 @@ const play = (match: Match, ...ids: Card['id'][]) => takeTurn(match, match.turn,
 const pass = (match: Match) => takeTurn(match, match.turn, { kind: 'pass' })
 
 describe('Daifugo rules', () => {
+  it('eliminates the former winner after the first legal finish and ranks fouls below miyako ochi', () => {
+    const initial = table(cards('H-6', 'H-7'), cards('H-8'), cards('C-4'), cards('C-K', 'S-A'))
+    const nextRound = { ...initial, previousFinish: [0, 2, 1, 3] }
+    const foul = play(play(nextRound, 'H-6'), 'H-8')
+    expect(foul.penalties).toEqual([{ kind: 'foulFinish', player: 1 }])
+    expect(foul.turn).toBe(2)
+    const placed = play(foul, 'C-4')
+    expect(placed.penalties).toEqual([{ kind: 'foulFinish', player: 1 }, { kind: 'miyakoOchi', player: 0 }])
+    expect(placed.finish).toEqual([2, 3, 0, 1])
+    expect(placed.turn).toBe(-1)
+    expect(takeTurn(placed, 0, { kind: 'play', ids: ['H-7'] })).toBe(placed)
+  })
+
+  it('lets the former winner defend first and assigns successive fouls from the bottom up', () => {
+    const initial = table(cards('S-6'), cards('S-2'), cards('JOKER-1'), cards('H-8'))
+    const won = play({ ...initial, previousFinish: [0, 1, 2, 3] }, 'S-6')
+    expect(won.finish).toEqual([0])
+    expect(won.penalties).toEqual([])
+    const finished = play(play(won, 'S-2'), 'JOKER-1')
+    expect(finished.finish).toEqual([0, 3, 2, 1])
+  })
+
+  it('uses effective rank order for foul finishes and clears 11 back after passes', () => {
+    const initial = table(cards('S-J', 'C-6'), cards('H-3'), cards('D-9', 'D-Q'), cards('C-K'))
+    const backed = play(initial, 'S-J')
+    expect(backed).toMatchObject({ elevenBack: true, revolutionActive: false, reversed: true })
+    const foul = play(backed, 'H-3')
+    expect(foul.penalties).toEqual([{ kind: 'foulFinish', player: 1 }])
+    expect(play(foul, 'D-Q')).toBe(foul)
+    const cleared = pass(pass(pass(foul)))
+    expect(cleared).toMatchObject({ field: null, elevenBack: false, reversed: false, turn: 2 })
+  })
+
+  it('applies staircase revolution at four cards, reverses it with another staircase, and resets both at the deal', () => {
+    const opening = table(cards('S-9', 'S-10', 'S-J', 'S-Q', 'H-4'), cards('H-5'), cards('C-A'), cards('C-K'))
+    const both = play(opening, 'S-9', 'S-10', 'S-J', 'S-Q')
+    expect(both).toMatchObject({ revolutionActive: true, elevenBack: true, reversed: false })
+    const bombed = takeTurn(both, 0, { kind: 'queenBomber', ranks: ['2'] })
+    const resolved = takeTurn(bombed, 0, { kind: 'tenDiscard', ids: [] })
+    const cleared = pass(pass(pass(resolved)))
+    expect(cleared).toMatchObject({ revolutionActive: true, elevenBack: false, reversed: true })
+    const stairs = table(cards('S-4', 'S-5', 'S-6', 'S-7', 'H-A'), cards('D-3', 'D-4', 'D-5', 'D-6', 'H-5'), cards('C-A'), cards('C-K'))
+    const revolution = play(stairs, 'S-4', 'S-5', 'S-6', 'S-7')
+    expect(revolution).toMatchObject({ revolutionActive: true, elevenBack: false, reversed: true })
+    const reversedStairs = play(revolution, 'D-3', 'D-4', 'D-5', 'D-6')
+    expect(reversedStairs).toMatchObject({ revolutionActive: false, elevenBack: false, reversed: false })
+    expect(nextRound({ ...reversedStairs, finish: [0, 1, 2, 3] }, () => 0.5))
+      .toMatchObject({ revolutionActive: false, elevenBack: false, reversed: false, penalties: [] })
+  })
+
   it.each([false, true])('clears a locked single joker with only spade three (revolution: %s)', reversed => {
     const initial = table(cards('H-6', 'D-K'), cards('JOKER-1', 'D-8'), cards('S-3', 'D-3', 'S-4'), cards('C-4'))
-    const pending = play(play({ ...initial, reversed }, 'H-6'), 'JOKER-1')
+    const pending = play(play({ ...initial, reversed, revolutionActive: reversed }, 'H-6'), 'JOKER-1')
     expect(pending.lockedSuits).toEqual(['H'])
     expect(play(pending, 'D-3')).toBe(pending)
     expect(play(pending, 'S-3', 'D-3')).toBe(pending)
@@ -185,7 +235,7 @@ describe('Daifugo rules', () => {
     expect(cut.last?.play?.cuts).toBe(true)
     const finishCut = play(table(cards('S-8'), cards('S-4'), cards('C-3'), cards('D-3')), 'S-8')
     expect(finishCut.turn).toBe(1)
-    expect(finishCut.finish).toEqual([0])
+    expect(finishCut.penalties).toEqual([{ kind: 'foulFinish', player: 0 }])
   })
 
   it('clears after all eligible players pass, including if the last player has gone out', () => {

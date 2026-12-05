@@ -9,7 +9,7 @@ export const peerId = (code: string): string => `tcg-daifugo-v2-${code}`
 export type Seat = { name: string; cpu: boolean }
 
 export type BattleView = Pick<Match, 'round' | 'turn' | 'field' | 'lockedSuits' | 'passed' | 'reversed' |
-  'finish' | 'previousFinish' | 'last' | 'pendingChoice' | 'lastEffect'> & {
+  'finish' | 'penalties' | 'previousFinish' | 'last' | 'pendingChoice' | 'lastEffect' | 'revolutionActive' | 'elevenBack'> & {
   you: number
   hand: readonly Card[]
   exchange: CardExchange | null
@@ -60,6 +60,7 @@ export function battleView(match: Match, you: number, seats: readonly Seat[]): B
     you, seats, hand: match.hands[you], counts: match.hands.map(hand => hand.length),
     round: match.round, turn: match.turn, field: match.field, passed: match.passed, reversed: match.reversed,
     lockedSuits: match.lockedSuits, pendingChoice: match.pendingChoice, lastEffect: match.lastEffect,
+    revolutionActive: match.revolutionActive, elevenBack: match.elevenBack, penalties: match.penalties,
     finish: match.finish, previousFinish: match.previousFinish, last: match.last, exchange: match.exchanges[you] ?? null,
   }
 }

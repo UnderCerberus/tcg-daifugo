@@ -1,5 +1,5 @@
 import { RANKS, deal, exchange, type Card, type CardExchange, type Rank, type Suit } from './cards'
-import { isSpade3Return, resolvePlay, suitLockAfter, type Play } from './rules'
+import { isFoulFinish, isSpade3Return, resolvePlay, suitLockAfter, type Play } from './rules'
 
 export { chooseCpuMove } from './cpu'
 
@@ -14,6 +14,7 @@ export type ResolvedEffect =
   | { kind: 'queenBomber'; player: number; ranks: readonly Rank[]; discardedCounts: readonly number[] }
   | { kind: 'tenDiscard'; player: number; discardedCounts: readonly number[] }
   | { kind: 'spade3Return'; player: number }
+export type RankPenalty = { kind: 'foulFinish' | 'miyakoOchi'; player: number }
 
 export type Match = {
   round: number
@@ -25,7 +26,10 @@ export type Match = {
   lockedSuits: readonly Suit[] | null
   passed: readonly number[]
   reversed: boolean
+  revolutionActive: boolean
+  elevenBack: boolean
   finish: readonly number[]
+  penalties: readonly RankPenalty[]
   previousFinish: readonly number[]
   pendingChoice: PendingChoice | null
   lastEffect: ResolvedEffect | null
@@ -40,7 +44,8 @@ export type Move =
 function newRound(hands: Card[][], round: number, turn: number, previousFinish: readonly number[],
   exchanges: Match['exchanges'] = []): Match {
   return { hands, played: [], exchanges, round, turn, previousFinish, field: null, lockedSuits: null,
-    passed: [], reversed: false, finish: [], pendingChoice: null, lastEffect: null, last: null }
+    passed: [], reversed: false, revolutionActive: false, elevenBack: false, finish: [], penalties: [],
+    pendingChoice: null, lastEffect: null, last: null }
 }
 
 export function startMatch(random = Math.random): Match {
@@ -57,19 +62,33 @@ export function nextRound(match: Match, random = Math.random): Match {
 function nextActive(match: Match, after: number, excluded: readonly number[] = []): number {
   for (let offset = 1; offset <= match.hands.length; offset++) {
     const player = (after + offset) % match.hands.length
-    if (match.hands[player].length && !excluded.includes(player)) return player
+    if (match.hands[player].length && !excluded.includes(player) &&
+        !match.penalties.some(penalty => penalty.player === player)) return player
   }
   return -1
 }
 
-function finishSeats(match: Match, hands: Match['hands'], from: number): readonly number[] {
+function finishSeats(match: Match, hands: Match['hands'], from: number, foul = false): Pick<Match, 'finish' | 'penalties'> {
   const finish = [...match.finish]
+  const penalties = [...match.penalties]
+  const formerWinner = match.previousFinish[0]
+  const placed = (seat: number) => finish.includes(seat) || penalties.some(penalty => penalty.player === seat)
+  if (foul) penalties.push({ kind: 'foulFinish', player: from })
   for (let offset = 0; offset < hands.length; offset++) {
     const seat = (from + offset) % hands.length
-    if (!hands[seat].length && !finish.includes(seat)) finish.push(seat)
+    if (hands[seat].length || placed(seat)) continue
+    finish.push(seat)
+    if (finish.length === 1 && formerWinner !== undefined && !placed(formerWinner)) {
+      penalties.push({ kind: 'miyakoOchi', player: formerWinner })
+    }
   }
-  if (finish.length === hands.length - 1) finish.push(hands.findIndex((_, seat) => !finish.includes(seat)))
-  return finish
+  if (finish.length + penalties.length >= hands.length - 1) {
+    const lastActive = hands.findIndex((_, seat) => !placed(seat))
+    if (lastActive !== -1) finish.push(lastActive)
+    finish.push(...penalties.filter(({ kind }) => kind === 'miyakoOchi').map(({ player }) => player),
+      ...penalties.filter(({ kind }) => kind === 'foulFinish').reverse().map(({ player }) => player))
+  }
+  return { finish, penalties }
 }
 
 function advanceAfterPlay(match: Match, player: number): Match {
@@ -79,9 +98,11 @@ function advanceAfterPlay(match: Match, player: number): Match {
     ...match,
     field: cleared ? null : match.field,
     lockedSuits: cleared ? null : match.lockedSuits,
+    elevenBack: !cleared && match.elevenBack,
+    reversed: cleared ? match.revolutionActive : match.reversed,
     passed: cleared ? [] : match.passed,
     turn: match.finish.length === match.hands.length ? -1 :
-      cleared ? (match.hands[player].length ? player : nextActive(match, player)) : follower,
+      cleared ? nextActive(match, player - 1 + match.hands.length) : follower,
     last: { ...match.last!, cleared },
   }
 }
@@ -100,7 +121,8 @@ function resolveChoice(match: Match, choice: PendingChoice, move: Move): Match {
     const ranks = new Set(move.ranks)
     if (move.ranks.length !== choice.count || ranks.size !== choice.count ||
         !move.ranks.every(rank => RANKS.includes(rank))) return match
-    hands = match.hands.map(hand => hand.filter(card => card.rank === 'JOKER' || !ranks.has(card.rank)))
+    hands = match.hands.map((hand, seat) => match.penalties.some(penalty => penalty.player === seat) ? hand :
+      hand.filter(card => card.rank === 'JOKER' || !ranks.has(card.rank)))
     nextChoice = tenChoice(match.last!.play!, player)
     effect = { kind: 'queenBomber', player, ranks: [...move.ranks],
       discardedCounts: hands.map((hand, i) => match.hands[i].length - hand.length) }
@@ -113,9 +135,10 @@ function resolveChoice(match: Match, choice: PendingChoice, move: Move): Match {
   } else {
     return match
   }
-  const finish = finishSeats(match, hands, player)
-  const updated = { ...match, hands, finish, lastEffect: effect,
-    pendingChoice: hands[player].length && finish.length < hands.length ? nextChoice : null }
+  const standings = finishSeats(match, hands, player)
+  const updated = { ...match, hands, ...standings, lastEffect: effect,
+    pendingChoice: hands[player].length && standings.finish.length < hands.length &&
+      !standings.penalties.some(penalty => penalty.player === player) ? nextChoice : null }
   return updated.pendingChoice ? updated : advanceAfterPlay(updated, player)
 }
 
@@ -132,6 +155,8 @@ export function takeTurn(match: Match, player: number, move: Move): Match {
       ...match,
       field: cleared ? null : field,
       lockedSuits: cleared ? null : lockedSuits,
+      elevenBack: !cleared && match.elevenBack,
+      reversed: cleared ? match.revolutionActive : reversed,
       passed: cleared ? [] : nowPassed,
       turn: cleared ? nextActive(match, field.player - 1 + hands.length) : next,
       lastEffect: null,
@@ -147,11 +172,14 @@ export function takeTurn(match: Match, player: number, move: Move): Match {
   const cleared = play.cuts || returned
   const updatedHands = hands.map((hand, i) => i === player ? hand.filter(card => !cards.includes(card)) : hand)
   const count = play.cards.filter(card => card.rank === 'Q').length
+  const revolutionActive = match.revolutionActive !== play.revolution
+  const elevenBack = !cleared && (match.elevenBack || play.elevenBack)
   const pendingChoice: PendingChoice | null = updatedHands[player].length ?
     count ? { kind: 'queenBomber', player, count } : tenChoice(play, player) : null
   const updated: Match = {
-    ...match, hands: updatedHands, played: [...match.played, ...cards], finish: finishSeats(match, updatedHands, player),
-    reversed: reversed !== play.revolution,
+    ...match, hands: updatedHands, played: [...match.played, ...cards],
+    ...finishSeats(match, updatedHands, player, !updatedHands[player].length && isFoulFinish(play, reversed)),
+    revolutionActive, elevenBack, reversed: revolutionActive !== elevenBack,
     field: cleared ? null : { player, play },
     lockedSuits: cleared ? null : suitLockAfter(field?.play ?? null, play, lockedSuits),
     passed: cleared ? [] : passed,

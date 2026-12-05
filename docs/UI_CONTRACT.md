@@ -60,6 +60,15 @@ CPU対戦・オンライン対戦ともに、`BattleView.pendingChoice` は `nul
 - `BattleView.lastEffect` は `null`、`{ kind: 'queenBomber', player, ranks, discardedCounts }`、`{ kind: 'tenDiscard', player, discardedCounts }` または `{ kind: 'spade3Return', player }`。捨てた札のIDは配信せず、`discardedCounts` は席番号順の枚数のみです。解決時に更新され、次の通常の出札・パスまたは配札で `null` に戻ります（もう一つ効果があればその解決結果で上書き）。演出は前後の `lastEffect` の変化を使い、スペ3返しで出た札は既存の `last.play.cards` から取得できます。
 - `#bomber-ranks` は選択者にだけ表示されるランク選択欄です。10捨ては既存の手札と `#play`・`#pass` を使います。
 
+### 都落ち・反則上がり・11バック・階段革命
+
+- `BattleView.penalties` は `readonly { player: number; kind: 'miyakoOchi' | 'foulFinish' }[]`。追加された項目を検知すると演出できます。対象者は手番から外れ、都落ちで残った手札は他の席に公開しません。次の配札で空になります。`finish` は対戦中は正規の上がり順、終了時はペナルティ込みの確定順位です。
+- 前回の大富豪は他の席が先に正規に上がると都落ちします。最後の出札に2（その手を出す直前に強さが逆転していた場合は3）、ジョーカー、8切り（このアプリでは階段でも発動）、または単体の♠3がある場合は反則上がりです。反則は発生順に下位から埋め、都落ちはその上に置きます。10捨て・クイーンボンバーで捨てた札は出札ではないため反則の対象外です。
+- `BattleView.revolutionActive` はラウンド中持続する革命、`elevenBack` は場が流れるまで続く11バックです。`reversed` は両者を合成した実際の強さの向きです。実際のJを含む手で11バックを有効にし、同じ場でJが再度出てもそのままです。`last.play.elevenBack` でJを出した手を識別できます。
+- 4枚以上の階段でも革命を起こし、既存の `last.play.revolution` が `true` になります。`last.play.kind === 'sequence'` で階段革命を区別できます。
+
+参照：[日本大富豪連盟](https://daifugojapan.com/rules)・[Trumpedia](https://trumpedia.net/articles/daifugo-local-rules/)。
+
 ## カード絵
 
 カードIDは `S-3`〜`C-2` と `JOKER-1` / `JOKER-2`。スートは `S`（♠）・`H`（♥）・`D`（♦）・`C`（♣）、ジョーカーのデータ上のスートは `null`、DOMの `data-suit` は `joker` です。ランクは `3`–`10`、`J`、`Q`、`K`、`A`、`2`、`JOKER`。

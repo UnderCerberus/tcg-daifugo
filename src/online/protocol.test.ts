@@ -4,6 +4,19 @@ import { chooseCpuMove, nextRound, startMatch, takeTurn } from '../game/match'
 import { applyGuestMove, battleView, parseGuestMessage } from './protocol'
 
 describe('online battle protocol', () => {
+  it('shares back state and rank penalties without revealing a demoted player’s retained hand', () => {
+    const seats = ['Host', 'Guest', 'CPU 2', 'CPU 3'].map((name, i) => ({ name, cpu: i > 1 }))
+    const initial = {
+      ...startMatch(() => 0.5), previousFinish: [0, 1, 2, 3], turn: 1,
+      hands: [['S-5', 'H-Q'], ['D-J'], ['D-9'], ['S-6']].map(ids => DECK.filter(card => ids.includes(card.id))),
+    }
+    const played = applyGuestMove(initial, 1, 1, { type: 'move', revision: 1, move: { kind: 'play', ids: ['D-J'] } })
+    const view = battleView(played, 2, seats)
+    expect(view).toMatchObject({ revolutionActive: false, elevenBack: true, reversed: true,
+      penalties: [{ kind: 'miyakoOchi', player: 0 }] })
+    expect(JSON.stringify(view)).not.toMatch(/S-5|H-Q/)
+  })
+
   it('accepts only legal, current-revision special choices and publishes counts without discarded IDs', () => {
     const seats = ['Host', 'Guest', 'CPU 2', 'CPU 3'].map((name, i) => ({ name, cpu: i > 1 }))
     const initial = {
