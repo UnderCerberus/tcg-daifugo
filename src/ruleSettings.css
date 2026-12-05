@@ -1,0 +1,91 @@
+/* Native checkbox state and fieldset permissions remain owned by the room UI. */
+.rule-settings { border-block: 1px solid var(--line); }
+.rule-settings > summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 12px;
+  gap: 14px;
+  min-block-size: 54px;
+  color: var(--text);
+  font-size: 14px;
+}
+.rule-settings > summary::after {
+  justify-self: end;
+  inline-size: 7px;
+  block-size: 7px;
+  border-right: 1px solid var(--muted);
+  border-bottom: 1px solid var(--muted);
+  content: "";
+  transform: translateY(-2px) rotate(45deg);
+}
+.rule-settings[open] > summary::after { content: ""; transform: translateY(2px) rotate(225deg); }
+.rule-settings .rule-count { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rule-settings .rule-options { min-inline-size: 0; padding: 0; margin: 0; border: 0; }
+.rule-options > div { border-top: 1px solid var(--line); }
+.rule-options label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 44px;
+  align-items: center;
+  gap: 10px;
+  min-block-size: 52px;
+  padding-block: 9px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.rule-options .rule-name { grid-column: 1; grid-row: 1; color: var(--muted); font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+.rule-options .rule-state { grid-column: 2; grid-row: 1; color: var(--muted); font-size: 10px; }
+.rule-state::before { content: "オフ"; }
+.rule-options input[type="checkbox"] {
+  grid-column: 3;
+  grid-row: 1;
+  position: relative;
+  display: block;
+  appearance: none;
+  -webkit-appearance: none;
+  inline-size: 44px;
+  block-size: 26px;
+  min-block-size: 0;
+  padding: 0;
+  margin: 0;
+  border: 1px solid #74796f;
+  border-radius: 20px;
+  background: #292d28;
+  opacity: 1;
+  cursor: inherit;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+.rule-options input::before {
+  position: absolute;
+  inset: 3px auto auto 3px;
+  inline-size: 18px;
+  block-size: 18px;
+  border-radius: 50%;
+  background: #adb2a7;
+  content: "";
+  transition: transform 140ms ease, background-color 140ms ease;
+}
+.rule-options input:checked { border-color: var(--text); background: var(--text); }
+.rule-options input:checked::before { transform: translateX(18px); background: var(--accent-ink); }
+.rule-options input:checked ~ .rule-name, .rule-options input:checked ~ .rule-state { color: var(--text); }
+.rule-options input:checked ~ .rule-state::before { content: "オン"; }
+.rule-options input:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.rule-options label:has(input:focus-visible) { background: #ffffff08; }
+.rule-options:disabled label { cursor: default; }
+.rule-options:disabled input:checked { border-color: #bfc3b8; background: #bfc3b8; }
+.rule-settings .rule-readonly { display: none; }
+.rule-settings:has(fieldset:disabled) .rule-readonly { display: inline; }
+.rule-settings:has(fieldset:disabled) .rule-editable { display: none; }
+.rule-settings summary .rule-readonly { margin-inline-start: 10px; color: var(--muted); font-size: 10px; white-space: nowrap; }
+.rule-settings .rule-permission { margin-block: 0 12px; font-size: 12px; }
+#cpu-match { margin-top: 14px; }
+#lobby .rule-settings { margin-bottom: 24px; }
+
+@media (hover: hover) {
+  .rule-options:not(:disabled) label:hover { background: #ffffff05; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rule-options input, .rule-options input::before { transition: none; }
+}
+@media (forced-colors: active) {
+  .rule-options input[type="checkbox"] { appearance: auto; -webkit-appearance: auto; }
+  .rule-options input::before { content: none; }
+}
