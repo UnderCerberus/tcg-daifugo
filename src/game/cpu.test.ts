@@ -44,6 +44,17 @@ describe('CPU strategy', () => {
       .toEqual({ kind: 'queenBomber', ranks: ['5'] })
   })
 
+  it('skips ranks already bombed or fully played when resolving another bomber', () => {
+    const hand = cards('S-Q', 'H-Q', 'C-6', 'JOKER-2')
+    let match = position(hand, [], [7, 7, 7], cards('S-A', 'H-A', 'D-A', 'C-A'))
+    match = takeTurn(match, 0, { kind: 'play', ids: ['S-Q'] })
+    match = takeTurn(match, 0, { kind: 'queenBomber', ranks: ['2'] })
+    expect(match.bombedRanks).toEqual(['2'])
+    for (let i = 0; i < 3; i++) match = takeTurn(match, match.turn, { kind: 'pass' })
+    match = takeTurn(match, 0, { kind: 'play', ids: ['H-Q'] })
+    expect(chooseCpuMove(match)).toEqual({ kind: 'queenBomber', ranks: ['K'] })
+  })
+
   it('uses 10 discard to remove a weak isolated card instead of a combo or control card', () => {
     const match = position(cards('D-4', 'D-5', 'D-6', 'C-5', 'H-2', 'S-3'))
     expect(chooseCpuMove({ ...match, pendingChoice: { kind: 'tenDiscard', player: 0, max: 1 } }))

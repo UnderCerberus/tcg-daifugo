@@ -20,6 +20,7 @@ export type Match = {
   round: number
   hands: readonly (readonly Card[])[]
   played: readonly Card[]
+  bombedRanks: readonly Rank[]
   exchanges: readonly (CardExchange | null)[]
   turn: number
   field: { player: number; play: Play } | null
@@ -43,7 +44,7 @@ export type Move =
 
 function newRound(hands: Card[][], round: number, turn: number, previousFinish: readonly number[],
   exchanges: Match['exchanges'] = []): Match {
-  return { hands, played: [], exchanges, round, turn, previousFinish, field: null, lockedSuits: null,
+  return { hands, played: [], bombedRanks: [], exchanges, round, turn, previousFinish, field: null, lockedSuits: null,
     passed: [], reversed: false, revolutionActive: false, elevenBack: false, finish: [], penalties: [],
     pendingChoice: null, lastEffect: null, last: null }
 }
@@ -115,6 +116,7 @@ function tenChoice(play: Play, player: number): PendingChoice | null {
 function resolveChoice(match: Match, choice: PendingChoice, move: Move): Match {
   const { player } = choice
   let hands: Match['hands']
+  let bombedRanks = match.bombedRanks
   let nextChoice: PendingChoice | null = null
   let effect: ResolvedEffect
   if (choice.kind === 'queenBomber' && move.kind === 'queenBomber') {
@@ -123,6 +125,7 @@ function resolveChoice(match: Match, choice: PendingChoice, move: Move): Match {
         !move.ranks.every(rank => RANKS.includes(rank))) return match
     hands = match.hands.map((hand, seat) => match.penalties.some(penalty => penalty.player === seat) ? hand :
       hand.filter(card => card.rank === 'JOKER' || !ranks.has(card.rank)))
+    bombedRanks = [...new Set([...bombedRanks, ...ranks])]
     nextChoice = tenChoice(match.last!.play!, player)
     effect = { kind: 'queenBomber', player, ranks: [...move.ranks],
       discardedCounts: hands.map((hand, i) => match.hands[i].length - hand.length) }
@@ -136,7 +139,7 @@ function resolveChoice(match: Match, choice: PendingChoice, move: Move): Match {
     return match
   }
   const standings = finishSeats(match, hands, player)
-  const updated = { ...match, hands, ...standings, lastEffect: effect,
+  const updated = { ...match, hands, bombedRanks, ...standings, lastEffect: effect,
     pendingChoice: hands[player].length && standings.finish.length < hands.length &&
       !standings.penalties.some(penalty => penalty.player === player) ? nextChoice : null }
   return updated.pendingChoice ? updated : advanceAfterPlay(updated, player)
