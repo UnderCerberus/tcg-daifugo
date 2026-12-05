@@ -4,6 +4,7 @@ import { chooseCpuMove, FOUR_PLAYER_TITLES, nextRound, PLAYER_NAMES, startMatch,
 import { resolvePlay } from './game/rules'
 import { battleView, nickname, NICKNAME_LIMIT, ROOM_CODE, type BattleView, type RoomView } from './online/protocol'
 import { createRoom, joinRoom, type Room } from './online/room'
+import { createBattleMotion } from './battleMotion'
 import './theme.css'
 import './rooms.css'
 
@@ -56,6 +57,7 @@ app.innerHTML = `
       <header class="section-header">
         <h2 id="field-title">場</h2>
         <span id="mode" class="mode"></span>
+        <span id="suit-lock" class="mode" hidden></span>
       </header>
       <div class="field-cards"></div>
     </section>
@@ -93,12 +95,14 @@ app.innerHTML = `
 `
 
 const get = <T extends HTMLElement = HTMLElement>(selector: string): T => app.querySelector<T>(selector)!
+const suitSymbols = { S: '♠', H: '♥', D: '♦', C: '♣' }
 get('.title-cards').append(...([
   { id: 'S-J', suit: 'S', rank: 'J' },
   { id: 'H-A', suit: 'H', rank: 'A' },
   { id: 'C-Q', suit: 'C', rank: 'Q' },
 ] satisfies Card[]).map(card => renderCard(card)))
 const hand = get('.hand')
+const battleMotion = createBattleMotion(app)
 const playButton = get<HTMLButtonElement>('#play')
 const passButton = get<HTMLButtonElement>('#pass')
 const selected = new Set<Card['id']>()
@@ -108,6 +112,7 @@ let inviteCode = incoming && ROOM_CODE.test(incoming) ? incoming : null
 let match: BattleView
 let localMatch: Match | null = null
 let cpuTimer: ReturnType<typeof setTimeout> | undefined
+let resultsTimer: ReturnType<typeof setTimeout> | undefined
 let room: Room | null = null
 let pending = false
 
@@ -150,7 +155,6 @@ function renderExchange(): void {
   if (details.dataset.exchange === key) return
   details.dataset.exchange = key
   get('#exchange-summary').textContent = `${playerName(exchange.partner)}と${exchange.given.length}枚交換`
-  const symbols = { S: '♠', H: '♥', D: '♦', C: '♣' }
   for (const [selector, cards] of [
     ['#exchange-given', exchange.given], ['#exchange-received', exchange.received],
   ] as const) {
@@ -158,7 +162,7 @@ function renderExchange(): void {
       const label = document.createElement('span')
       label.className = 'exchange-card'
       label.dataset.suit = card.suit ?? 'joker'
-      label.textContent = card.rank === 'JOKER' ? 'ジョーカー' : `${symbols[card.suit]}${card.rank}`
+      label.textContent = card.rank === 'JOKER' ? 'ジョーカー' : `${suitSymbols[card.suit]}${card.rank}`
       return label
     }))
   }
@@ -172,6 +176,7 @@ function turnEvent(): string {
   if (play?.revolution) events.push(match.reversed ? '革命！' : '革命返し！')
   if (play?.cuts) events.push('8切り！')
   else if (cleared) events.push('場流し')
+  if (match.lockedSuits) events.push(`${match.lockedSuits.map(suit => suitSymbols[suit]).join('')}しばり`)
   return `${playerName(player)}：${events.join('・')}`
 }
 
@@ -182,16 +187,24 @@ function updateActions(): void {
   )
   playButton.disabled = !playable
   passButton.disabled = !canAct || !match.field
-  get('#action-hint').textContent = pending ? '送信中…' : !canAct ? '相手の番です' : !selected.size ? 'カードをタップして選択' :
+  get('#action-hint').textContent = match.turn === -1 ? 'ラウンド終了' : pending ? '送信中…' : !canAct ? '相手の番です' : !selected.size ? 'カードをタップして選択' :
     playable ? `${selected.size}枚選択中` : 'この組み合わせは出せません'
 }
 
-function render(): void {
+function render(revealResults = false): void {
   const finished = match.turn === -1
-  const changed = show(finished ? 'results' : 'battle')
+  // Keep the final action visible before revealing the standings. The round
+  // has already ended; no game or CPU timing is changed by this UI timer.
+  const results = finished && (revealResults || app.dataset.screen !== 'battle')
+  const changed = show(results ? 'results' : 'battle')
+  if (!finished) {
+    clearTimeout(resultsTimer)
+    resultsTimer = undefined
+  }
   get('#round-label').textContent = `第 ${match.round} ラウンド`
   renderExchange()
-  if (finished) {
+  if (results) {
+    battleMotion.reset()
     get('.standings').replaceChildren(...match.finish.map(player => {
       const item = document.createElement('li')
       item.dataset.player = String(player)
@@ -227,18 +240,24 @@ function render(): void {
   const field = get('.field-cards')
   get('#mode').textContent = match.reversed ? '革命中' : '通常'
   get('#mode').dataset.reversed = String(match.reversed)
-  field.replaceChildren()
-  field.scrollLeft = 0
-  if (match.field) {
-    field.append(...match.field.play.cards.map(card => renderCard(card)))
-  } else {
-    const empty = document.createElement('p')
-    empty.className = 'field-empty'
-    empty.textContent = '場にカードはありません'
-    field.append(empty)
+  get('#suit-lock').hidden = !match.lockedSuits
+  get('#suit-lock').textContent = match.lockedSuits ? `${match.lockedSuits.map(suit => suitSymbols[suit]).join('')}しばり` : ''
+  const fieldIds = match.field?.play.cards.map(card => card.id).join(' ') ?? ''
+  if (field.dataset.cards !== fieldIds) {
+    field.dataset.cards = fieldIds
+    field.replaceChildren()
+    field.scrollLeft = 0
+    if (match.field) {
+      field.append(...match.field.play.cards.map(card => renderCard(card)))
+    } else {
+      const empty = document.createElement('p')
+      empty.className = 'field-empty'
+      empty.textContent = '場にカードはありません'
+      field.append(empty)
+    }
   }
 
-  get('#turn-label').textContent = `${playerName(match.turn)}の番`
+  get('#turn-label').textContent = finished ? 'ラウンド終了' : `${playerName(match.turn)}の番`
   get('#event-label').textContent = turnEvent()
   get('#hand-count').textContent = `残り ${match.hand.length} 枚`
   const scroll = hand.scrollLeft
@@ -265,6 +284,13 @@ function render(): void {
   }
   hand.querySelectorAll<HTMLButtonElement>('.card').forEach(button => { button.disabled = match.turn !== match.you || pending })
   updateActions()
+  battleMotion.present(match)
+  if (finished && !resultsTimer) {
+    resultsTimer = setTimeout(() => {
+      resultsTimer = undefined
+      render(true)
+    }, 1000)
+  }
 }
 
 function advanceLocal(): void {
@@ -330,6 +356,9 @@ function updateRoom(view: RoomView, notice: string): void {
 }
 
 function returnToTitle(notice = ''): void {
+  clearTimeout(resultsTimer)
+  resultsTimer = undefined
+  battleMotion.reset()
   clearTimeout(cpuTimer)
   localMatch = null
   room?.close()
@@ -339,6 +368,7 @@ function returnToTitle(notice = ''): void {
   hand.replaceChildren()
   delete hand.dataset.cards
   get('.field-cards').replaceChildren()
+  delete get('.field-cards').dataset.cards
   get('#room-form').querySelectorAll('button').forEach(button => { button.disabled = false })
   get('#join-room').hidden = !inviteCode
   get('#invited').hidden = !inviteCode

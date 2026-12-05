@@ -15,7 +15,7 @@ Vite + TypeScript + DOM API。React等のUIフレームワーク・専用バッ�
 | タイトル | `#app[data-screen="title"] #title.room-panel` | `#cpu-match`、`#room-form` 内の `#nickname`、`#create-room`、招待リンクが有効な場合の `#invited` と `#join-room` |
 | ロビー | `#app[data-screen="lobby"] #lobby.room-panel` | `#lobby-title`、`ol.lobby-seats > li[data-player][data-cpu]`。ホストのみ `#invite-controls`（`#invite-link`、`#share-invite`、`#copy-invite`）と `#start-room`、ゲストのみ `#lobby-wait` |
 | 対戦 | `#app[data-screen="battle"] #table.table` | `.opponents > .opponent[data-player][data-active="true"|"false"]`（自分以外の席 0〜3）。各子は `.opponent-name`、`.opponent-status`、`.opponent-count` |
-| 場 | `#table .field` | `.section-header > #field-title + #mode[data-reversed]`、`.field-cards > .card` または `.field-empty` |
+| 場 | `#table .field` | `.section-header > #field-title + #mode[data-reversed]`、`#suit-lock`（成立中のマーク）、`.field-cards > .card` または `.field-empty` |
 | 交換履歴 | `#table details#exchange` | `#exchange-summary`、`#exchange-given`、`#exchange-received`。本人の交換相手と渡した札・受け取った札を表示し、CPUが動いてもラウンド中は保持。新しい交換時は開き、手動で畳んだ状態はターン更新で変えません。 |
 | ターン | `#table .status[role="status"]` | `#turn-label`、`#event-label` |
 | 手札 | `#table .player` | `#player-title`、`#hand-count`、`.hand > button.card[aria-pressed]`、`#action-hint`、`.actions > #play + #pass` |
@@ -29,11 +29,17 @@ Vite + TypeScript + DOM API。React等のUIフレームワーク・専用バッ�
 
 CPU対戦とオンライン対戦の両方で、`BattleView.exchange` は `{ partner: number; given: readonly Card[]; received: readonly Card[] } | null` です。`partner` は交換相手の席番号（`seats[partner]`）、`given` は自分が渡した札、`received` は自分が受け取った札です。初回ラウンドや交換なしの場合は `null` です。他の席の交換内容は含みません。CPUが先手で動いた後も、現在のラウンド中は同じ内容を参照できます。
 
+## 対戦モーション
+
+`src/battleMotion.ts` / `src/motion.css` が `BattleView.last` の新しいアクションだけを演出します。相手の出札はその席から場へ移動。8切りでは即座に場が空になるため、出した札を短時間だけ視覚用の `.battle-play-echo[aria-hidden]` に表示します。革命・革命返し・8切り・場流しは `.battle-effect[aria-hidden]` で表示し、読み上げは既存のターン通知を使います。初期スナップショットや同じ状態の再描画では再生せず、次のアクション・ラウンド・タイトル遷移で古い演出を片付けます。操作やCPUのタイミングは変えません。ラウンドを終えた出札は1秒間見せてから結果へ切り替えます。`prefers-reduced-motion` では移動・拡大をせず、効果名を短く静止表示します。
+
 ### しばり
 
 CPU対戦・オンライン対戦ともに、`BattleView.lockedSuits` は `readonly Suit[] | null` です。スートは `S`・`H`・`D`・`C`、しばりなしは `null` です。続く出し札のスートの組が一致すると成立します（階段は同一スート、ジョーカーは不足するスートを補い、組が一意に決まる場合のみ成立）。場流し・8切り・次の配札で解除します。
 
 モーションは前後の `BattleView` を比較し、`lockedSuits` が `null` から配列になったときに再生できます。出した席と札は `last.player` と `last.play.cards` で確認できます。場が同時に流れた場合はしばり状態は残りません。
+
+成立時は左右の金線が閉じる「しばり」の演出を表示します。成立中は `#suit-lock` とターン通知に対象のマークを残し、解除時に消します。すでに成立している状態の初回受信や継続ターンでは再生しません。
 
 ## カード絵
 
