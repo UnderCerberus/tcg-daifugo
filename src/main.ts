@@ -5,6 +5,7 @@ import { resolvePlay } from './game/rules'
 import { battleView, nickname, NICKNAME_LIMIT, ROOM_CODE, type BattleView, type RoomView } from './online/protocol'
 import { createRoom, joinRoom, type Room } from './online/room'
 import './theme.css'
+import './rooms.css'
 
 const app = document.querySelector<HTMLElement>('#app')!
 app.innerHTML = `
@@ -14,11 +15,13 @@ app.innerHTML = `
   </header>
   <p id="room-notice" class="room-notice" role="status" hidden></p>
   <section id="title" class="room-panel" aria-label="対戦モード">
-    <button type="button" id="cpu-match">CPU対戦</button>
+    <div class="title-cards" aria-hidden="true"></div>
+    <button type="button" id="cpu-match">CPU対戦<span aria-hidden="true">→</span></button>
     <form id="room-form">
+      <h2>友達と対戦</h2>
       <p id="invited" hidden></p>
       <label for="nickname">ニックネーム</label>
-      <input id="nickname" name="nickname" maxlength="${NICKNAME_LIMIT}" required autocomplete="nickname">
+      <input id="nickname" name="nickname" maxlength="${NICKNAME_LIMIT}" required autocomplete="nickname" enterkeyhint="go">
       <div class="room-actions">
         <button type="button" id="create-room">部屋を作る</button>
         <button type="submit" id="join-room" hidden>部屋に参加</button>
@@ -27,7 +30,8 @@ app.innerHTML = `
   </section>
   <section id="lobby" class="room-panel" hidden aria-labelledby="lobby-title">
     <h2 id="lobby-title" tabindex="-1">対戦ロビー</h2>
-    <ol class="lobby-seats"></ol>
+    <ol class="lobby-seats" role="list" aria-label="参加者"></ol>
+    <p class="seat-note">空席にはCPUが参加します</p>
     <div id="invite-controls" hidden>
       <label for="invite-link">招待リンク</label>
       <input id="invite-link" type="url" readonly>
@@ -37,7 +41,7 @@ app.innerHTML = `
       </div>
     </div>
     <button type="button" id="start-room" hidden>対戦開始</button>
-    <p id="lobby-wait" hidden>ホストが対戦を始めるまでお待ちください。</p>
+    <p id="lobby-wait" hidden>ホストの対戦開始を待っています</p>
   </section>
   <div id="table" class="table" hidden>
     <section class="opponents" aria-label="対戦相手"></section>
@@ -81,6 +85,11 @@ app.innerHTML = `
 `
 
 const get = <T extends HTMLElement = HTMLElement>(selector: string): T => app.querySelector<T>(selector)!
+get('.title-cards').append(...([
+  { id: 'S-J', suit: 'S', rank: 'J' },
+  { id: 'H-A', suit: 'H', rank: 'A' },
+  { id: 'C-Q', suit: 'C', rank: 'Q' },
+] satisfies Card[]).map(card => renderCard(card)))
 const hand = get('.hand')
 const playButton = get<HTMLButtonElement>('#play')
 const passButton = get<HTMLButtonElement>('#pass')
@@ -261,7 +270,13 @@ function updateRoom(view: RoomView, notice: string): void {
       const item = document.createElement('li')
       item.dataset.player = String(i)
       item.dataset.cpu = String(seat.cpu)
-      item.textContent = seat.cpu ? `${seat.name}（空席）` : `${seat.name}${i === 0 ? '（ホスト）' : ''}${i === view.you ? '（あなた）' : ''}`
+      const name = document.createElement('span')
+      name.className = 'seat-name'
+      name.textContent = seat.name
+      const detail = document.createElement('span')
+      detail.className = 'seat-detail'
+      detail.textContent = seat.cpu ? '空席' : [i === 0 ? 'ホスト' : '', i === view.you ? 'あなた' : ''].filter(Boolean).join(' · ')
+      item.append(name, detail)
       return item
     }))
     const host = view.you === 0
@@ -337,7 +352,7 @@ get('#room-form').addEventListener('submit', event => {
 })
 get('#join-room').hidden = !inviteCode
 get('#invited').hidden = !inviteCode
-get('#invited').textContent = '招待された部屋に参加できます。'
+get('#invited').textContent = '招待が届いています'
 get('#start-room').addEventListener('click', () => room?.start?.())
 get('#leave-match').addEventListener('click', () => returnToTitle())
 get('#share-invite').hidden = typeof navigator.share !== 'function'
