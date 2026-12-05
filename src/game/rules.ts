@@ -1,4 +1,4 @@
-import { RANKS, strength, type Card } from './cards'
+import { RANKS, SUITS, strength, type Card } from './cards'
 
 export type Play = {
   kind: 'group' | 'sequence'
@@ -47,11 +47,48 @@ export function resolvePlay(cards: readonly Card[], field: Play | null, reversed
 }
 
 export function legalPlays(hand: readonly Card[], field: Play | null, reversed: boolean): Play[] {
+  const groups = RANKS.map(() => [] as number[])
+  const rows = SUITS.map(() => RANKS.map(() => 0))
+  const jokers: number[] = []
+  const masks = new Set<number>()
+  const size = field?.cards.length
+  hand.forEach((card, i) => {
+    const bit = 1 << i
+    if (card.suit === null) jokers.push(bit)
+    else {
+      const rank = strength(card)
+      groups[rank].push(bit)
+      rows[SUITS.indexOf(card.suit)][rank] = bit
+    }
+  })
+
+  if (field?.kind !== 'sequence') {
+    function group(pool: readonly number[], start: number, mask: number, count: number): void {
+      if (count > 0 && (size === undefined || count === size)) masks.add(mask)
+      if (count === (size ?? 4)) return
+      for (let i = start; i < pool.length; i++) group(pool, i + 1, mask | pool[i], count + 1)
+    }
+    for (const bits of groups) if (bits.length) group([...bits, ...jokers], 0, 0, 0)
+    if (jokers.length) group(jokers, 0, 0, 0)
+  }
+
+  if (field?.kind !== 'group') {
+    for (const row of rows) {
+      function sequence(rank: number, mask: number, count: number, natural: boolean): void {
+        if (natural && count >= 3 && (size === undefined || size === count)) masks.add(mask)
+        if (rank === row.length || size === count) return
+        if (row[rank]) sequence(rank + 1, mask | row[rank], count + 1, true)
+        for (const joker of jokers) {
+          if (!(mask & joker)) sequence(rank + 1, mask | joker, count + 1, natural)
+        }
+      }
+      for (let start = 0; start + (size ?? 3) <= RANKS.length; start++) sequence(start, 0, 0, false)
+    }
+  }
+
   const result: Play[] = []
-  // The largest dealt hand has 14 cards. Enumerating subsets also covers every joker assignment.
-  for (let mask = 1; mask < 2 ** hand.length; mask++) {
+  for (const mask of [...masks].sort((a, b) => a - b)) {
     const cards = hand.filter((_, i) => (mask & (1 << i)) !== 0)
-    if (field && cards.length !== field.cards.length) continue
     const play = resolvePlay(cards, field, reversed)
     if (play) result.push(play)
   }
