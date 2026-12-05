@@ -1,3 +1,4 @@
+/* Effects stay on the table and never intercept a pointer. */
 .field-cards.battle-play-echo {
   position: absolute;
   z-index: 3;
@@ -7,57 +8,149 @@
   transform: translate(-50%, -50%) scale(var(--echo-scale, 1));
 }
 .field:has(.battle-play-echo) > .field-cards:not(.battle-play-echo) .field-empty { visibility: hidden; }
-.battle-effect {
+.field { isolation: isolate; }
+#battle, #results { overflow: clip; overflow-clip-margin: 10px; }
+.hand { position: relative; }
+.field-cards > .card { transform-origin: 50% 80%; }
+.battle-impact {
   position: absolute;
-  z-index: 5;
+  z-index: 4;
   inset: 50% auto auto 50%;
-  display: grid;
-  place-items: center;
-  inline-size: 100%;
-  block-size: 100%;
-  max-inline-size: 100%;
+  inline-size: min(240px, 70vw);
+  aspect-ratio: 1;
+  border: 3px solid #f4e4b4;
+  border-radius: 50%;
+  box-shadow: 0 0 14px #e7b95c60, inset 0 0 14px #e7b95c40;
+  pointer-events: none;
+}
+.battle-impact-strong { border-width: 9px; border-style: double; }
+.battle-particles { position: absolute; z-index: 8; inset: 0; overflow: clip; pointer-events: none; color: #ffe4a0; }
+.battle-particles i {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  inline-size: calc(3px + var(--shard) * 2px);
+  block-size: calc(12px + var(--shard) * 4px);
+  background: currentColor;
+  box-shadow: 0 0 9px currentColor;
+  clip-path: polygon(50% 0, 100% 55%, 50% 100%, 0 45%);
+}
+.battle-effect {
+  --effect: #ffd075;
+  position: absolute;
+  z-index: 7;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
   overflow: clip;
   pointer-events: none;
-  color: var(--text);
+  color: var(--effect);
   text-align: center;
-  transform: translate(-50%, -50%);
+  background: radial-gradient(ellipse at center, #111312d9 0 28%, #11131230 66%, transparent 80%);
+}
+.battle-effect::before, .battle-effect::after {
+  position: absolute;
+  z-index: -1;
+  inset: 44% -15% auto;
+  block-size: 3px;
+  background: currentColor;
+  box-shadow: 0 0 14px currentColor, 0 0 34px currentColor;
+  transform: rotate(-13deg);
+  content: '';
+}
+.battle-effect::after { inset-block-start: 64%; transform: rotate(-13deg); opacity: .5; }
+.battle-effect-rays {
+  position: absolute;
+  z-index: -2;
+  inset: -80%;
+  opacity: .4;
+  background: repeating-conic-gradient(from 16deg, transparent 0 11deg, currentColor 11.5deg 12deg, transparent 13deg 25deg);
+  mask-image: radial-gradient(transparent 8%, #000 18%, transparent 45%);
+}
+.battle-effect-mark {
+  position: absolute;
+  z-index: -1;
+  opacity: .13;
+  font: 900 italic 240px/.8 var(--serif);
+  letter-spacing: -.06em;
+  text-shadow: 0 0 35px currentColor;
 }
 .battle-effect-text {
   position: relative;
   display: block;
-  padding: 10px 15px;
-  background: #111312e8;
-  font: 500 clamp(26px, 7vw, 38px)/1.2 var(--serif);
-  letter-spacing: .1em;
-  text-shadow: 0 2px 14px #000;
+  max-inline-size: 100%;
+  padding: 10px 12px;
+  color: #fff8e8;
+  font: 900 italic clamp(38px, 13vw, 64px)/1.1 var(--serif);
+  letter-spacing: -.06em;
+  white-space: nowrap;
+  text-shadow: 3px 4px 0 #111312, -2px -2px 0 #111312, 0 0 6px var(--effect), 0 0 24px var(--effect);
 }
-.battle-effect-mark {
+.battle-effect-detail { position: relative; max-inline-size: 90%; padding: 4px 10px; font-size: 12px; font-weight: 700; letter-spacing: .09em; background: #111312e8; }
+.battle-effect-detail:empty { display: none; }
+.battle-effect[data-kind='cut'] { --effect: #ff9f5a; }
+.battle-effect[data-kind='cut']::before, .battle-effect[data-kind='cut']::after { display: none; }
+.battle-slash { position: absolute; inset: 48% -20% auto; block-size: 8px; background: #fff6da; box-shadow: 0 0 12px 3px var(--effect), 0 0 35px var(--effect); }
+.battle-slash:last-child { block-size: 3px; inset-block-start: 60%; }
+.battle-effect[data-kind='revolution'] { --effect: #dc9dff; }
+.battle-effect[data-kind='return'] { --effect: #79e5db; }
+.battle-effect[data-kind='revolution'] .battle-effect-text, .battle-effect[data-kind='return'] .battle-effect-text { letter-spacing: .01em; }
+.battle-effect[data-kind='lock']::before, .battle-effect[data-kind='lock']::after { display: none; }
+.battle-chain {
   position: absolute;
+  z-index: -1;
+  inset: 39% -15% auto;
+  block-size: 18px;
+  border-block: 2px solid #fff1b1;
+  background: repeating-linear-gradient(90deg, #f6d789 0 11px, #20190c 12px 17px, #f6d789 18px 26px, transparent 27px 33px);
+  box-shadow: 0 0 16px #ffce6650, 0 4px 0 #0009;
+}
+.battle-chain:nth-child(2) { inset-block-start: 64%; }
+.battle-effect[data-kind='clear'] { --effect: #c3d6d0; }
+.battle-effect[data-kind='clear'] .battle-effect-text { font-size: clamp(34px, 11vw, 54px); }
+.battle-effect[data-kind='finish'] { --effect: #ffe296; }
+.battle-effect[data-kind='finish'] .battle-effect-text { font-size: clamp(48px, 17vw, 78px); }
+.battle-pass { position: absolute; z-index: 4; inset: 18% 8% auto; padding: 2px 6px; color: #ddd5c5; background: #111e; border: 2px solid currentColor; font: 800 15px var(--serif); pointer-events: none; }
+.opponent { position: relative; }
+.hand > .battle-pass { inset: 20% auto auto 45%; }
+#suit-lock { color: #f4d17c; letter-spacing: .1em; text-shadow: 0 0 10px #e6ae4550; }
+.field > .section-header:has(#suit-lock:not([hidden])) #mode[data-reversed='false'] { display: none; }
+
+.card[aria-pressed='true'] { animation: card-select 240ms cubic-bezier(.16,1,.3,1); }
+@keyframes card-select {
+  0% { transform: translateY(0) scale(.93); }
+  50% { transform: translateY(-10px) scale(1.07); box-shadow: 0 0 0 2px #fff2c2, 0 0 20px #d2b98590; }
+  100% { transform: translateY(-7px) scale(1); }
+}
+#play:not(:disabled) { animation: action-ready 360ms ease-out; }
+@keyframes action-ready {
+  from { box-shadow: 0 0 0 6px #f1dba260; transform: scale(.96); }
+  to { box-shadow: 0 0 0 0 #f1dba200; transform: scale(1); }
+}
+.result-hero { position: relative; display: grid; place-items: center; min-block-size: 185px; margin-block: 10px 0; overflow: clip; isolation: isolate; }
+.result-hero::before {
+  position: absolute;
+  z-index: -1;
   inset: 50% auto auto 50%;
-  inline-size: 180px;
+  inline-size: 145px;
   aspect-ratio: 1;
-  border: 1px solid currentColor;
-  border-radius: 50%;
-  opacity: .35;
-  transform: translate(-50%, -50%);
+  border: 5px double #d2b98565;
+  transform: translate(-50%, -50%) rotate(45deg);
+  box-shadow: 0 0 40px #d2b98520, inset 0 0 40px #d2b98520;
+  content: '';
 }
-.battle-effect[data-kind="cut"] { color: var(--accent); }
-.battle-effect[data-kind="cut"] .battle-effect-mark {
-  inline-size: min(270px, 70vw);
-  aspect-ratio: auto;
-  block-size: 1px;
-  border: 0;
-  border-top: 1px solid currentColor;
-  border-radius: 0;
-}
-.battle-effect[data-kind="clear"] .battle-effect-text { font-size: 24px; color: var(--muted); }
-.battle-effect[data-kind="clear"] .battle-effect-mark { border-style: dashed; }
-#suit-lock { color: var(--accent); letter-spacing: .1em; }
-.field > .section-header:has(#suit-lock:not([hidden])) #mode[data-reversed="false"] { display: none; }
-.battle-effect[data-kind="lock"] { color: var(--accent); }
-.battle-effect[data-kind="lock"] .battle-effect-mark {
-  inline-size: min(240px, 65vw);
-  aspect-ratio: 1.6;
-  border-width: 0 2px;
-  border-radius: 0;
+.result-rank { margin: 0; color: #ffe5a4; font: 900 italic clamp(52px, 18vw, 86px)/1.2 var(--serif); letter-spacing: -.07em; text-shadow: 0 3px 0 #4b391d, 0 0 30px #d2b98550; }
+.results #results-title { margin: 0; color: var(--muted); font: 500 13px sans-serif; letter-spacing: .1em; }
+.results[data-place='3'] .result-rank, .results[data-place='4'] .result-rank { color: #c7d6de; text-shadow: 0 3px 0 #253541, 0 0 26px #7a9caf35; }
+.results[data-place='3'] .result-hero::before, .results[data-place='4'] .result-hero::before { border-color: #899fac50; box-shadow: 0 0 40px #899fac15; transform: translate(-50%, -50%) rotate(15deg); }
+.results .standings { margin-block-start: 10px; }
+.results .standings li:first-child { color: #ffe5a4; }
+.results .standings [data-self='true'] { border-bottom-color: #d2b98570; font-weight: 700; }
+@media (prefers-reduced-motion: reduce) {
+  .card[aria-pressed='true'], #play:not(:disabled) { animation: none; }
+  .battle-effect { background: #111312ed; }
+  .battle-effect-rays, .battle-effect-mark, .battle-chain, .battle-slash, .battle-effect::before, .battle-effect::after { display: none; }
+  .battle-effect-text { font-size: 30px !important; text-shadow: none; }
+  .battle-effect-detail { font-size: 12px; }
 }
