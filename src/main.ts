@@ -87,10 +87,10 @@ app.innerHTML = `
       </div>
     </section>
   </div>
-    <section id="results" class="results" hidden aria-labelledby="results-title">
-      <h2 id="results-title" tabindex="-1">ラウンド結果</h2>
-      <div class="result-hero"><p class="result-rank"></p></div>
-      <ol class="standings"></ol>
+  <section id="results" class="results" hidden aria-labelledby="results-title">
+    <h2 id="results-title" tabindex="-1">ラウンド結果</h2>
+    <div class="result-hero"><p class="result-rank"></p></div>
+    <ol class="standings"></ol>
     <button type="button" id="next-round">次のラウンドへ</button>
     <p id="round-wait" hidden>ホストが次のラウンドを始めるまでお待ちください。</p>
   </section>

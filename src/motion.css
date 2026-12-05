@@ -9,7 +9,7 @@
 }
 .field:has(.battle-play-echo) > .field-cards:not(.battle-play-echo) .field-empty { visibility: hidden; }
 .field { isolation: isolate; }
-#battle, #results { overflow: clip; overflow-clip-margin: 10px; }
+#table, #results { overflow: clip; overflow-clip-margin: 10px; }
 .hand { position: relative; }
 .field-cards > .card { transform-origin: 50% 80%; }
 .battle-impact {
